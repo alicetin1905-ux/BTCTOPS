@@ -483,7 +483,7 @@ window.dash = (() => {
       <div><div class="cy-lbl">MVRV bij eerdere bodems</div><div class="cy-sub fut-big" id="bz-mvrv-hist">—</div></div>
     </div>
     <h3 class="fut-h">Richtpunten: <span id="bz-tg-h5title">$126.000 bij de halving</span> · top <span id="bz-tg-title">$180.000 in Q3 2029</span></h3>
-    <p class="cy-note">De top- en bodemlijnen zijn rechte lijnen op logschaal door de hoogste en laagste MVRV van elke afgeronde cyclus sinds 2011. De toplijn zegt hoe hoog de MVRV bij de volgende top ongeveer komt; daaruit volgt welke realized price nodig is voor het richtpunt. Het schema loopt van de realized price op de cyclusbodem naar die nodige waarde. Een doorgetrokken trend, geen voorspelling.</p>
+    <p class="cy-note">De toplijn is een rechte lijn op logschaal door de hoogste MVRV van elke cyclus sinds 2011; de bodemlijn door de laagste MVRV rond elke cyclusbodem, inclusief de (voorlopige, lichtere) bodem van deze cyclus. Komt er een lagere bodem, dan schuift de lijn mee. De toplijn zegt hoe hoog de MVRV bij de volgende top ongeveer komt; daaruit volgt welke realized price nodig is voor het richtpunt. Het schema loopt van de realized price op de cyclusbodem naar die nodige waarde. Een doorgetrokken trend, geen voorspelling.</p>
     <div class="cy-tiles fut-tiles">
       <div><div class="cy-lbl">MVRV-toplijn bij het richtpunt</div><div class="cy-num" id="bz-tg-mvrv">—</div><div class="cy-sub" id="bz-tg-mvrv-sub">laden…</div></div>
       <div><div class="cy-lbl">Nodige realized price</div><div class="cy-num" id="bz-tg-rp">—</div><div class="cy-sub" id="bz-tg-rp-sub">—</div></div>
@@ -2753,7 +2753,8 @@ window.bodem = (() => {
     // Trendlijnen op logschaal door de hoogste/laagste MVRV per afgeronde cyclus (tussen twee opeenvolgende bodems)
     const ev = cy.rows() || [];
     const bods = ev.filter((e) => e.kind === 'bodem' && e.price != null && e.t.getTime() >= D.cm[0].t - 60 * DAY).sort((a, b) => a.t - b.t);
-    const lowPts = bods.filter((e) => e.cycle <= 3).map((e) => { const w = D.cm.filter((d) => Math.abs(d.t - e.t) < 45 * DAY); const m = d3.least(w, (d) => d.mvrv); return m ? { t: m.t, v: m.mvrv } : null; }).filter(Boolean);
+    // bodemlijn: laagste MVRV rond elke cyclusbodem sinds 2011, ook de (voorlopige) bodem van deze cyclus
+    const lowPts = bods.filter((e) => e.cycle <= 4).map((e) => { const w = D.cm.filter((d) => Math.abs(d.t - e.t) < 45 * DAY); const m = d3.least(w, (d) => d.mvrv); return m ? { t: m.t, v: m.mvrv } : null; }).filter(Boolean);
     const topPts = ev.filter((e) => e.kind === 'top' && e.cycle <= 4).map((e) => {
       const prev = d3.greatest(bods.filter((b) => b.t < e.t), (b) => b.t), next = d3.least(bods.filter((b) => b.t > e.t), (b) => b.t);
       const w = D.cm.filter((d) => d.t > (prev ? prev.t.getTime() : 0) && d.t < (next ? next.t.getTime() : Infinity));
@@ -2815,11 +2816,17 @@ window.bodem = (() => {
     tl(topF, 'var(--color-bad)'); tl(lowF, 'var(--color-ok)');
     svg.append('path').attr('fill', 'none').style('stroke', 'var(--color-fg)').attr('stroke-opacity', 0.7).attr('stroke-width', 1.2).attr('d', d3.line((r) => x(new Date(r.t)), (r) => y(r.mvrv))(rows));
     svg.append('g').selectAll('circle').data(topPts.filter((p) => p.t >= rows[0].t)).join('circle').attr('r', 4).attr('cx', (p) => x(new Date(p.t))).attr('cy', (p) => y(p.v)).attr('class', 'cy-pt k-top');
-    svg.append('g').selectAll('circle').data(lowPts.filter((p) => p.t >= rows[0].t).concat(cur4 ? [cur4] : [])).join('circle').attr('r', 4).attr('cx', (p) => x(new Date(p.t))).attr('cy', (p) => y(p.v)).attr('class', 'cy-pt k-bodem');
+    const provT = low4E ? +low4E.t : null;
+    svg.append('g').selectAll('circle').data(lowPts.filter((p) => p.t >= rows[0].t)).join('circle').attr('r', 4).attr('cx', (p) => x(new Date(p.t))).attr('cy', (p) => y(p.v)).attr('class', 'cy-pt k-bodem')
+      .style('fill-opacity', (p) => (provT && Math.abs(p.t - provT) < 45 * DAY ? 0.55 : 1));
+    // waarde van beide lijnen aan de rechterrand
+    const tR = x.domain()[1].getTime();
+    if (lowF) svg.append('text').attr('class', 'cy-lab').attr('x', W - mr - 2).attr('y', y(lowF(tR)) + 14).attr('text-anchor', 'end').style('fill', 'var(--color-ok)').text(`bodemlijn ${d3.format('.2f')(lowF(tR))}`);
+    if (lowF) { const he = $('bz-mvrv-hist'); if (he && !/bodemlijn/.test(he.textContent)) he.textContent += ` · bodemlijn nu ${d3.format('.2f')(lowF(Date.now()))}`; }
     if (tg && tg.price && topF) {
       const tx = x(tg.t), ty = y(topF(tg.t.getTime()));
       svg.append('circle').attr('r', 6).attr('cx', tx).attr('cy', ty).style('fill', 'var(--color-panel)').style('stroke', 'var(--color-bad)').attr('stroke-width', 2);
-      svg.append('text').attr('class', 'cy-lab').attr('x', tx).attr('y', ty - 11).attr('text-anchor', 'end').text(`${cy.usdS(tg.price)} · MVRV ${d3.format('.2f')(topF(tg.t.getTime()))}`);
+      svg.append('text').attr('class', 'cy-lab').attr('x', tx).attr('y', ty - 11).attr('text-anchor', 'end').text(`${cy.usdS(tg.price)} · toplijn ${d3.format('.2f')(topF(tg.t.getTime()))}`);
     }
     const xn = x(new Date()); svg.append('line').attr('class', 'cy-ref').attr('x1', xn).attr('x2', xn).attr('y1', mt).attr('y2', H - mb);
     hub.timeHover(el, svg, W, H, x, rows, (r) => [new Date(r.t).toISOString().slice(0, 10), `MVRV ${d3.format('.2f')(r.mvrv)}`, `Realized price ${usd(Math.round(r.p / r.mvrv))}`, ...(topF ? [`Toplijn ${d3.format('.2f')(topF(r.t))} · bodemlijn ${d3.format('.2f')(lowF(r.t))}`] : [])]);
