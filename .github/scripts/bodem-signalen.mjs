@@ -6,7 +6,8 @@
 //   variable MINER_JTH    gemiddelde efficiëntie van het netwerk in J/TH (optioneel, standaard 22)
 //   variable MINER_KWH    stroomprijs in $/kWh (optioneel, standaard 0.05)
 // Extra signalen (tellen niet mee in de score): dip van 20%, 10+ dagen extreme angst en de weeksignalen
-// (divergentie op RSI en MACD, Stoch RSI-kruising, TD 9, onder het 2-jaars gemiddelde, boven de Bull Market Support Band).
+// (divergentie op RSI en MACD, Stoch RSI-kruising, TD 9, perfecte TD 9, TD-countdown 13, onder het 2-jaars gemiddelde,
+// boven de Bull Market Support Band).
 // Daarnaast: een melding bij een nieuwe cyclus-low (koers onder de laagste koers sinds de top, in stappen van 2%).
 // MODE=status stuurt altijd een overzicht (om te testen). DRY_RUN=1 toont het bericht zonder te versturen.
 // De vorige toestand staat in STATE_FILE (de workflow bewaart die tussen runs in de Actions-cache).
@@ -48,7 +49,7 @@ const loadDaily = async () => {   // Bitstamp, ±2000 dagen: genoeg voor het 200
 };
 const loadAll = async () => {
   const now = Date.now();
-  const [daily, ticker, cm, hr, fees, diff, funding, fng, hlCtx, cmPx] = await Promise.all([
+  const [daily, ticker, cm, hr, fees, diff, funding, fng, hlCtx, cb, cmPx] = await Promise.all([
     tryLoad('Bitstamp dagkoersen', loadDaily),
     tryLoad('Bitstamp koers', async () => +(await getJson('https://www.bitstamp.net/api/v2/ticker/btcusd/')).last),
     tryLoad('Coin Metrics (MVRV, uitgifte)', async () => (await getJson('https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD,CapMVRVCur,IssTotUSD&frequency=1d&page_size=400&paging_from=end')).data.map((d) => ({ p: +d.PriceUSD, mvrv: +d.CapMVRVCur, iss: +d.IssTotUSD })).filter((d) => d.p > 0 && d.mvrv > 0)),
@@ -59,10 +60,19 @@ const loadAll = async () => {
     tryLoad('Fear & Greed', async () => (await getJson('https://api.alternative.me/fng/?limit=40&format=json')).data.map((d) => ({ t: +d.timestamp * 1000, v: +d.value, cls: d.value_classification })).sort((a, b) => a.t - b.t)),
     tryLoad('Hyperliquid koers', async () => { const m = await hl({ type: 'metaAndAssetCtxs' }); return +m[1][m[0].universe.findIndex((u) => u.name === 'BTC')].markPx; }),
     // dagkoersen van Coin Metrics voor de weeksignalen: dezelfde bron als het dashboard, dus dezelfde uitkomst
+    tryLoad('Coinbase dagcandles (lows/highs voor TD)', async () => {
+      const out = new Map(), start = Date.UTC(2018, 0, 1), end = Date.now();
+      for (let a = start; a < end; a += 300 * DAY) {
+        const b = Math.min(end, a + 299 * DAY);
+        const j = await getJson(`https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400&start=${new Date(a).toISOString()}&end=${new Date(b).toISOString()}`);
+        j.forEach((c) => out.set(Math.floor(c[0] * 1000 / DAY), { l: +c[1], h: +c[2] }));
+      }
+      return out;
+    }),
     tryLoad('Coin Metrics (prijshistorie)', async () => (await getJson('https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD&frequency=1d&page_size=10000&start_time=2018-01-01')).data.map((d) => ({ t: Date.parse(d.time), close: +d.PriceUSD })).filter((d) => d.close > 0)),
   ]);
   const price = ticker || hlCtx || (daily ? daily[daily.length - 1].close : null);
-  return { daily, price, cm, hr, fees, diff, funding, fng, cmPx };
+  return { daily, price, cm, hr, fees, diff, funding, fng, cmPx, cb };
 };
 
 // ---- signalen (zelfde definities als het dashboard) ----
@@ -74,7 +84,34 @@ const loadAll = async () => {
 //   (binnen het laatste jaar) telt
 // - Stoch RSI-kruising: K kruist omhoog door D vanuit onder 20, bij RSI onder 45, in de laatste 4 weken
 // - TD-koopsetup 9: 9 weken op rij een slot onder dat van 4 weken eerder, voltooid in de laatste 4 weken
-export const weekly = (daily, now = Date.now()) => {
+// TD Sequential (koopkant) op weekbars {c, l, h}, zelfde regels als het dashboard:
+// setup 9 = 9 weken op rij een slot onder dat van 4 weken eerder; perfect = low van week 8 of 9 (of later, ≤13 weken) ≤ lows van week 6 en 7;
+// countdown 13 = weken met slot ≤ low van 2 weken eerder, vanaf een setup 9; 13 geldt als de low ≤ het slot van countdown-week 8.
+// Een countdown stopt bij een verkoopsetup 9 of een slot boven TDST (hoogste high van de setup); een nieuwe setup laat ze doorlopen.
+export const tdSeq = (rows) => {
+  const n = rows.length, bs = Array(n).fill(0), ss = Array(n).fill(0);
+  for (let i = 4; i < n; i++) { bs[i] = rows[i].c < rows[i - 4].c ? bs[i - 1] + 1 : 0; ss[i] = rows[i].c > rows[i - 4].c ? ss[i - 1] + 1 : 0; }
+  const setups = [], thirteens = []; let cd = null, setup = null;
+  for (let i = 0; i < n; i++) {
+    const w = rows[i];
+    if (bs[i] === 9) {
+      const l6 = rows[i - 3].l, l7 = rows[i - 2].l, hs = rows.slice(i - 8, i + 1).map((q) => q.h);
+      const min67 = l6 != null && l7 != null ? Math.min(l6, l7) : null;
+      const perf = min67 != null && ((w.l != null && w.l <= min67) || (rows[i - 1].l != null && rows[i - 1].l <= min67)) ? i : null;
+      setup = { i, min67, perf }; setups.push(setup);
+      const tdst = hs.every((v) => v != null) ? Math.max(...hs) : null;
+      if (!cd) cd = { start: i, n: 0, bars: [], tdst }; else if (tdst) cd.tdst = Math.max(cd.tdst || 0, tdst);
+    } else if (setup && setup.perf == null && setup.min67 != null && w.l != null && w.l <= setup.min67 && i - setup.i <= 13) setup.perf = i;
+    if (cd && (ss[i] >= 9 || (cd.tdst && w.c > cd.tdst))) cd = null;
+    if (cd && i >= 2 && rows[i - 2].l != null && w.c <= rows[i - 2].l) {
+      cd.n++; cd.bars.push(i);
+      if (cd.n === 13) { if (w.l != null && w.l <= rows[cd.bars[7]].c) { thirteens.push({ i, start: cd.start }); cd = null; } else { cd.n = 12; cd.bars.pop(); } }
+    }
+  }
+  return { bs, setups, thirteens, cd };
+};
+
+export const weekly = (daily, now = Date.now(), cb = null) => {
   const wk = daily.filter((r) => new Date(r.t).getUTCDay() === 0 && r.t + DAY <= now).map((r) => ({ t: r.t, c: r.close }));
   const C = wk.map((w) => w.c), n = C.length;
   const ema = (a, k) => { let m = null; return a.map((v) => (m = m == null ? v : v * 2 / (k + 1) + m * (1 - 2 / (k + 1)))); };
@@ -86,6 +123,9 @@ export const weekly = (daily, now = Date.now()) => {
   const K = sma(srsi, 3), Dl = sma(K, 3), s20 = sma(C, 20), e21 = ema(C, 21), ma104 = sma(C, 104);
   let td = 0; const tdc = C.map((c, i) => (td = i >= 4 && c < C[i - 4] ? td + 1 : 0));
   const rows = wk.map((w, i) => ({ ...w, rsi: rsi[i], mp: macd[i] / C[i] * 100, K: K[i], D: Dl[i], s20: s20[i], e21: e21[i], ma104: ma104[i], td: tdc[i] }));
+  // weeklow/-high uit de Coinbase-dagcandles (7 dagen t/m de zondag, minstens 5 dagen data)
+  rows.forEach((r) => { const d0 = Math.floor(r.t / DAY), ds = []; if (cb) for (let k = 0; k < 7; k++) { const q = cb.get(d0 - k); if (q) ds.push(q); } r.l = ds.length >= 5 ? Math.min(...ds.map((q) => q.l)) : null; r.h = ds.length >= 5 ? Math.max(...ds.map((q) => q.h)) : null; });
+  const TD = tdSeq(rows);
   const dlow = (t) => Math.min(...daily.filter((d) => Math.abs(d.t - t) <= 7 * DAY).map((d) => d.close));
   const swing = (key, lim) => { const out = []; rows.forEach((r, i) => { if (r[key] == null || r[key] >= lim) return; if (rows.slice(Math.max(0, i - 6), i + 7).every((q) => q[key] == null || q[key] >= r[key])) out.push({ ...r, p: dlow(r.t), prov: i > n - 7 }); }); return out; };
   // keten van divergenties die eindigt op de meest recente bodem; een latere, lagere bodem doorbreekt de divergentie
@@ -101,7 +141,13 @@ export const weekly = (daily, now = Date.now()) => {
   const last4 = now - 4 * 7 * DAY - DAY;
   const cross = rows.filter((r, i) => i && r.t >= last4 && r.K != null && r.D != null && rows[i - 1].K != null && rows[i - 1].K <= rows[i - 1].D && r.K > r.D && Math.min(r.K, rows[i - 1].K) < 20 && Math.min(r.rsi, rows[i - 1].rsi) < 45).pop() || null;
   const td9 = rows.filter((r) => r.td === 9 && r.t >= last4).pop() || null;
-  return { last: rows[rows.length - 1], rdiv: divs(swing('rsi', 40), 'rsi'), mdiv: divs(swing('mp', 0), 'mp'), cross, td9 };
+  const lastSetup = TD.setups[TD.setups.length - 1] || null;
+  const setupOpen = lastSetup && rows[lastSetup.i].t >= now - 13 * 7 * DAY - DAY ? { ...lastSetup, row: rows[lastSetup.i], perfRow: lastSetup.perf != null ? rows[lastSetup.perf] : null } : null;
+  const t13 = TD.thirteens.filter((q) => rows[q.i].t >= last4).pop();
+  const L = rows[rows.length - 1];
+  const need67 = L.td >= 7 && L.td < 9 ? Math.min(rows[rows.length - 1 - (L.td - 6)].l, rows[rows.length - 1 - (L.td - 7)].l) : null;
+  const tdx = { setupOpen, t13: t13 ? { row: rows[t13.i], start: rows[t13.start] } : null, cd: TD.cd ? { n: TD.cd.n, start: rows[TD.cd.start] } : null, need67 };
+  return { last: rows[rows.length - 1], rdiv: divs(swing('rsi', 40), 'rsi'), mdiv: divs(swing('mp', 0), 'mp'), cross, td9, tdx };
 };
 
 const NL = { 'Extreme Fear': 'extreme angst', Fear: 'angst', Neutral: 'neutraal', Greed: 'hebzucht', 'Extreme Greed': 'extreme hebzucht' };
@@ -117,7 +163,7 @@ export const signals = (d, cfg = {}) => {
     }
     const hi = Math.max(...d.daily.slice(-120).map((r) => r.close), P), v = P / hi - 1;
     out.push({ id: 'dip', name: 'Dip: 20% onder top van 120 dagen', v, on: v < -0.2, off: v > -0.18, txt: `${pct(v)} onder ${fmt(hi)}` });
-    const w = weekly(d.cmPx && d.cmPx.length > 800 ? d.cmPx : d.daily), L = w.last;
+    const w = weekly(d.cmPx && d.cmPx.length > 800 ? d.cmPx : d.daily, Date.now(), d.cb), L = w.last;
     if (L && L.rsi != null) {
       const k = (v) => '$' + (v / 1000).toFixed(1).replace('.', ',') + 'k';
       const chain = (dv, key, f) => { const ch = [dv[0][0], ...dv.map(([, b]) => b)]; return `${ch.map((q) => f(q[key])).join(' → ')} bij prijs ${ch.map((q) => k(q.p)).join(' → ')}${ch[ch.length - 1].prov ? ' (laatste bodem voorlopig)' : ''}`; };
@@ -128,8 +174,13 @@ export const signals = (d, cfg = {}) => {
         txt: (w.mdiv.length ? `MACD ${chain(w.mdiv, 'mp', (v) => num(v, 1) + '%')}` : 'geen hogere MACD-bodem bij een lagere prijs') + ` · MACD nu ${num(L.mp, 1)}% van de prijs` });
       out.push({ id: 'stochx', name: 'Stoch RSI kruist omhoog vanuit <20 (week)', v: w.cross ? 1 : 0, on: !!w.cross, off: !w.cross,
         txt: w.cross ? `kruising in de week van ${dS(w.cross.t)} · K ${Math.round(L.K)} / D ${Math.round(L.D)}` : `K ${Math.round(L.K)} / D ${Math.round(L.D)}${L.K < 20 ? ' · oververkocht, wacht op kruising' : ''}` });
+      const so = w.tdx.setupOpen, perfTxt = so ? (so.perfRow ? `perfect (low ${fmt(so.perfRow.l)} ≤ ${fmt(so.min67)})` : so.min67 != null ? `nog niet perfect: low ≤ ${fmt(so.min67)} nodig` : '') : '';
       out.push({ id: 'td9', name: 'TD-koopsetup 9 (week)', v: w.td9 ? 1 : 0, on: !!w.td9, off: !w.td9,
-        txt: w.td9 ? `voltooid in de week van ${dS(w.td9.t)}` : `telling ${L.td} van 9` });
+        txt: w.td9 ? `voltooid in de week van ${dS(w.td9.t)} · ${perfTxt}` : `telling ${L.td} van 9` + (w.tdx.need67 ? ` · perfect vraagt in week 8 of 9 een low ≤ ${fmt(w.tdx.need67)}` : '') });
+      out.push({ id: 'td9p', name: 'TD 9 perfect (week)', v: so && so.perfRow ? 1 : 0, on: !!(so && so.perfRow), off: !(so && so.perfRow),
+        txt: so ? (so.perfRow ? `perfect in de week van ${dS(so.perfRow.t)} (low ${fmt(so.perfRow.l)} ≤ ${fmt(so.min67)})` : `setup ${dS(so.row.t)} nog niet perfect: low ≤ ${fmt(so.min67)} nodig`) : 'geen koopsetup 9 in de laatste 13 weken' });
+      out.push({ id: 'td13', name: 'TD-countdown 13 (week)', v: w.tdx.t13 ? 1 : 0, on: !!w.tdx.t13, off: !w.tdx.t13,
+        txt: w.tdx.t13 ? `voltooid in de week van ${dS(w.tdx.t13.row.t)} (sinds de setup van ${dS(w.tdx.t13.start.t)})` : w.tdx.cd ? `countdown ${w.tdx.cd.n}/13 sinds de setup van ${dS(w.tdx.cd.start.t)}` : 'start pas na een koopsetup 9' });
       if (L.ma104) { const v = L.c / L.ma104; out.push({ id: 'ma2y', name: 'Weekslot onder 2-jaars gemiddelde', v, on: v < 1, off: v > 1.02, txt: `${num(v)}× van ${fmt(L.ma104)} (bodems 0,43–0,74×)` }); }
       if (L.s20 && L.e21) { const hi = Math.max(L.s20, L.e21), lo = Math.min(L.s20, L.e21); out.push({ id: 'bmsb', name: 'Weekslot boven Bull Market Support Band', v: L.c / hi, on: L.c > hi, off: L.c < lo, txt: `weekslot ${fmt(L.c)} · band ${fmt(lo)}–${fmt(hi)} (heroveren = trendomslag bevestigd)` }); }
     }
@@ -231,7 +282,7 @@ const main = async () => {
   const prevScore = saved.score;
 
   const byId = new Map(sigs.map((s) => [s.id, s]));
-  const overview = [...SCORE_IDS, 'dip', 'fngstreak', 'rsidiv', 'macddiv', 'stochx', 'td9', 'ma2y', 'bmsb'].filter((id) => byId.has(id)).map((id) => { const s = byId.get(id); return `${state[id] ? '🟢' : '⚪'} ${s.name}: ${s.txt}`; });
+  const overview = [...SCORE_IDS, 'dip', 'fngstreak', 'rsidiv', 'macddiv', 'stochx', 'td9', 'td9p', 'td13', 'ma2y', 'bmsb'].filter((id) => byId.has(id)).map((id) => { const s = byId.get(id); return `${state[id] ? '🟢' : '⚪'} ${s.name}: ${s.txt}`; });
   const head = `BTC ${fmt(d.price)} · kapitulatiescore ${score}/${known.length}`;
   // nieuwe cyclus-low: de prijs zakt onder de laagste koers sinds de top
   const cl = cycleLow(d.daily, d.price);
