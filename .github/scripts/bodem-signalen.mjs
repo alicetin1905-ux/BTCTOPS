@@ -48,7 +48,7 @@ const loadDaily = async () => {   // Bitstamp, ±2000 dagen: genoeg voor het 200
 };
 const loadAll = async () => {
   const now = Date.now();
-  const [daily, ticker, cm, hr, fees, diff, funding, fng, hlCtx] = await Promise.all([
+  const [daily, ticker, cm, hr, fees, diff, funding, fng, hlCtx, cmPx] = await Promise.all([
     tryLoad('Bitstamp dagkoersen', loadDaily),
     tryLoad('Bitstamp koers', async () => +(await getJson('https://www.bitstamp.net/api/v2/ticker/btcusd/')).last),
     tryLoad('Coin Metrics (MVRV, uitgifte)', async () => (await getJson('https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD,CapMVRVCur,IssTotUSD&frequency=1d&page_size=400&paging_from=end')).data.map((d) => ({ p: +d.PriceUSD, mvrv: +d.CapMVRVCur, iss: +d.IssTotUSD })).filter((d) => d.p > 0 && d.mvrv > 0)),
@@ -58,9 +58,11 @@ const loadAll = async () => {
     tryLoad('Hyperliquid funding', async () => (await hl({ type: 'fundingHistory', coin: 'BTC', startTime: now - 7 * DAY })).map((f) => +f.fundingRate)),
     tryLoad('Fear & Greed', async () => (await getJson('https://api.alternative.me/fng/?limit=40&format=json')).data.map((d) => ({ t: +d.timestamp * 1000, v: +d.value, cls: d.value_classification })).sort((a, b) => a.t - b.t)),
     tryLoad('Hyperliquid koers', async () => { const m = await hl({ type: 'metaAndAssetCtxs' }); return +m[1][m[0].universe.findIndex((u) => u.name === 'BTC')].markPx; }),
+    // dagkoersen van Coin Metrics voor de weeksignalen: dezelfde bron als het dashboard, dus dezelfde uitkomst
+    tryLoad('Coin Metrics (prijshistorie)', async () => (await getJson('https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD&frequency=1d&page_size=10000&start_time=2018-01-01')).data.map((d) => ({ t: Date.parse(d.time), close: +d.PriceUSD })).filter((d) => d.close > 0)),
   ]);
   const price = ticker || hlCtx || (daily ? daily[daily.length - 1].close : null);
-  return { daily, price, cm, hr, fees, diff, funding, fng };
+  return { daily, price, cm, hr, fees, diff, funding, fng, cmPx };
 };
 
 // ---- signalen (zelfde definities als het dashboard) ----
@@ -68,7 +70,8 @@ const loadAll = async () => {
 // Weeksignalen op de zondagsluitingen (zelfde regels als de dashboardkaart "Weekgrafiek: RSI, MACD en trend"):
 // - RSI- en MACD-bodem = laagste waarde binnen ±6 weken (RSI onder 40, MACD onder 0); de laatste mag voorlopig zijn
 // - bullish divergentie = twee opeenvolgende bodems binnen 60 weken, prijs (laagste dagslot ±7 d) lager of gelijk (max +2%),
-//   indicator minstens 2 punten hoger (MACD in % van de prijs), met de laatste bodem in het laatste jaar
+//   indicator minstens 2 punten hoger (MACD in % van de prijs); alleen een keten die eindigt op de meest recente bodem
+//   (binnen het laatste jaar) telt
 // - Stoch RSI-kruising: K kruist omhoog door D vanuit onder 20, bij RSI onder 45, in de laatste 4 weken
 // - TD-koopsetup 9: 9 weken op rij een slot onder dat van 4 weken eerder, voltooid in de laatste 4 weken
 export const weekly = (daily, now = Date.now()) => {
@@ -85,7 +88,16 @@ export const weekly = (daily, now = Date.now()) => {
   const rows = wk.map((w, i) => ({ ...w, rsi: rsi[i], mp: macd[i] / C[i] * 100, K: K[i], D: Dl[i], s20: s20[i], e21: e21[i], ma104: ma104[i], td: tdc[i] }));
   const dlow = (t) => Math.min(...daily.filter((d) => Math.abs(d.t - t) <= 7 * DAY).map((d) => d.close));
   const swing = (key, lim) => { const out = []; rows.forEach((r, i) => { if (r[key] == null || r[key] >= lim) return; if (rows.slice(Math.max(0, i - 6), i + 7).every((q) => q[key] == null || q[key] >= r[key])) out.push({ ...r, p: dlow(r.t), prov: i > n - 7 }); }); return out; };
-  const divs = (lows, key) => { const out = []; for (let k = 1; k < lows.length; k++) { const a = lows[k - 1], b = lows[k]; if (b.t - a.t <= 60 * 7 * DAY && b.p <= a.p * 1.02 && b[key] >= a[key] + 2) out.push([a, b]); } return out.filter(([, b]) => b.t >= now - 52 * 7 * DAY); };
+  // keten van divergenties die eindigt op de meest recente bodem; een latere, lagere bodem doorbreekt de divergentie
+  const divs = (lows, key) => {
+    const last = lows[lows.length - 1]; if (!last || last.t < now - 52 * 7 * DAY) return [];
+    const out = [];
+    for (let k = lows.length - 1; k >= 1; k--) {
+      const a = lows[k - 1], b = lows[k];
+      if (b.t - a.t <= 60 * 7 * DAY && b.p <= a.p * 1.02 && b[key] >= a[key] + 2) out.unshift([a, b]); else break;
+    }
+    return out;
+  };
   const last4 = now - 4 * 7 * DAY - DAY;
   const cross = rows.filter((r, i) => i && r.t >= last4 && r.K != null && r.D != null && rows[i - 1].K != null && rows[i - 1].K <= rows[i - 1].D && r.K > r.D && Math.min(r.K, rows[i - 1].K) < 20 && Math.min(r.rsi, rows[i - 1].rsi) < 45).pop() || null;
   const td9 = rows.filter((r) => r.td === 9 && r.t >= last4).pop() || null;
@@ -105,7 +117,7 @@ export const signals = (d, cfg = {}) => {
     }
     const hi = Math.max(...d.daily.slice(-120).map((r) => r.close), P), v = P / hi - 1;
     out.push({ id: 'dip', name: 'Dip: 20% onder top van 120 dagen', v, on: v < -0.2, off: v > -0.18, txt: `${pct(v)} onder ${fmt(hi)}` });
-    const w = weekly(d.daily), L = w.last;
+    const w = weekly(d.cmPx && d.cmPx.length > 800 ? d.cmPx : d.daily), L = w.last;
     if (L && L.rsi != null) {
       const k = (v) => '$' + (v / 1000).toFixed(1).replace('.', ',') + 'k';
       const chain = (dv, key, f) => { const ch = [dv[0][0], ...dv.map(([, b]) => b)]; return `${ch.map((q) => f(q[key])).join(' → ')} bij prijs ${ch.map((q) => k(q.p)).join(' → ')}${ch[ch.length - 1].prov ? ' (laatste bodem voorlopig)' : ''}`; };
