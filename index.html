@@ -2605,7 +2605,8 @@ window.bodem = (() => {
     setText('rsi-hist', hist.join(' · ') + ' · jun 2022: 26');
     // weeksignalen
     const yrAgo = Date.now() - 52 * 7 * DAY, recent4 = Date.now() - 4 * 7 * DAY - DAY;
-    const chainTxt = (divs, key, fmt) => { const rc = divs.filter(([, b]) => b.t >= yrAgo); if (!rc.length) return null; const ch = [rc[0][0], ...rc.map(([, b]) => b)]; return `${ch.map((q) => fmt(q[key])).join(' → ')} bij prijs ${ch.map((q) => cy.usdS(q.p)).join(' → ')}${ch[ch.length - 1].prov ? ' (voorlopig)' : ''}`; };
+    // alleen een divergentie die eindigt op de meest recente bodem telt; een latere, lagere bodem doorbreekt ze
+    const chainTxt = (divs, key, fmt) => { const lows = key === 'rsi' ? rlows : mlows, lastLow = lows[lows.length - 1]; if (!lastLow || lastLow.t < yrAgo) return null; const ch = [lastLow]; for (let k = divs.length - 1; k >= 0; k--) if (divs[k][1].t === ch[0].t) ch.unshift(divs[k][0]); if (ch.length < 2) return null; return `${ch.map((q) => fmt(q[key])).join(' → ')} bij prijs ${ch.map((q) => cy.usdS(q.p)).join(' → ')}${ch[ch.length - 1].prov ? ' (voorlopig)' : ''}`; };
     const rTxt = chainTxt(rdivs, 'rsi', (v) => d3.format('.0f')(v)), mTxt = chainTxt(mdivs, 'mp', (v) => d3.format('.1f')(v) + '%');
     const cr = crosses.filter((r) => r.t >= recent4).pop(), t9 = td9.filter((r) => r.t >= recent4).pop();
     const band = last.s20 && last.e21 ? [Math.min(last.s20, last.e21), Math.max(last.s20, last.e21)] : null;
