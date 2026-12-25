@@ -42,7 +42,7 @@ jobs:
           NTFY_SERVER: ${{ vars.NTFY_SERVER }}
           MINER_JTH: ${{ vars.MINER_JTH }}
           MINER_KWH: ${{ vars.MINER_KWH }}
-          PAGE_URL: ${{ vars.PAGE_URL_BODEM || 'https://alicetin1905-ux.github.io/BTC-Halving/#bodem' }}
+          PAGE_URL: ${{ vars.PAGE_URL_BODEM || 'https://alicetin1905-ux.github.io/BTCTOPS/#bodem' }}
           MODE: ${{ inputs.mode || 'check' }}
       - uses: actions/cache/save@v4
         if: success()
