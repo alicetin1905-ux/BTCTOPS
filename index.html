@@ -245,6 +245,15 @@ html{scroll-behavior:smooth}
 .bz-liq-s{fill:var(--color-ok);fill-opacity:.75}
 .bz-cl{fill:color-mix(in srgb,var(--color-bad) 10%,transparent)}
 .bz-cap{fill:color-mix(in srgb,var(--color-bad) 12%,transparent)}
+.tz{border-color:color-mix(in srgb,var(--color-bad) 45%,var(--color-border-line))}
+.tz-big{color:var(--color-bad)}
+.tz-core{fill:color-mix(in srgb,var(--color-bad) 18%,transparent)}
+.tz-wide{fill:color-mix(in srgb,var(--color-bad) 7%,transparent)}
+.tz-dens{fill:color-mix(in srgb,var(--color-bad) 32%,transparent);stroke:var(--color-bad);stroke-width:1.5}
+.sw.tzsw{border-radius:2px}.sw.tzsw.core{background:color-mix(in srgb,var(--color-bad) 45%,transparent)}.sw.tzsw.wide{background:color-mix(in srgb,var(--color-bad) 16%,transparent)}
+.tz-band{fill:color-mix(in srgb,var(--color-bad) 10%,transparent)}
+#tz-chart{min-height:220px}#tz-meter{min-height:230px}
+#tz-sig .ind.r,#tw-sig .ind.r{border-color:color-mix(in srgb,var(--color-bad) 45%,var(--color-border-line))}
 .bz-mvrv-low{fill:color-mix(in srgb,var(--color-ok) 12%,transparent)}
 </style>
 
@@ -294,6 +303,7 @@ window.dash = (() => {
     <a href="#t-indicatoren" data-tab="indicatoren" role="tab">Indicatoren</a>
     <a href="#t-cyclus" data-tab="cyclus" role="tab">Cyclus</a>
     <a href="#t-modellen" data-tab="modellen" role="tab">Modellen</a>
+    <a href="#t-top" data-tab="top" role="tab">Top 2029</a>
     <a href="#t-alerts" data-tab="alerts" role="tab">Alerts</a>
   </nav>
   <div class="cy-tab" data-tab="overzicht" id="t-overzicht">
@@ -691,6 +701,65 @@ window.dash = (() => {
       <div><div class="cy-lbl">Bodemcurve rond 2030</div><div class="cy-num" id="lgc-bot30">—</div></div>
     </div>
     <div class="cy-chart" id="lgc-chart"></div>
+  </section>
+  </div>
+  <div class="cy-tab" data-tab="top" id="t-top">
+  <section class="cy-card tz" id="top">
+    <h2>Topzone 2029</h2>
+    <p class="cy-note">Vier modellen geven elk een prijszone voor de volgende cyclustop. Waar ze overlappen, ligt de kernzone. De vorige top en jouw richtpunt staan als lijnen in de grafiek. Een kansverdeling uit historische patronen, geen voorspelling.</p>
+    <div class="bz-hero">
+      <div>
+        <div class="cy-lbl">Kernzone top (50% van het gewicht)</div>
+        <div class="bz-big tz-big" id="tz-core">—</div>
+        <div class="cy-sub" id="tz-core-sub">laden…</div>
+      </div>
+      <div class="wma-grid">
+        <div><div class="cy-lbl">Brede zone (80%)</div><div class="wma-v" id="tz-wide">—</div></div>
+        <div><div class="cy-lbl">Meeste overlap rond</div><div class="wma-v" id="tz-peak">—</div></div>
+        <div><div class="cy-lbl">Jouw richtpunt t.o.v. kernzone</div><div class="wma-v" id="tz-goal">—</div></div>
+        <div><div class="cy-lbl">Historisch tijdvenster top</div><div class="wma-v" id="tz-time">—</div></div>
+      </div>
+    </div>
+    <p class="cy-sub" id="tz-time-sub"></p>
+    <div class="cy-legend" style="margin-top:var(--cds-gap-md)">
+      <span><i class="sw tzsw core"></i>Kernzone</span>
+      <span><i class="sw tzsw wide"></i>Brede zone</span>
+      <span><i class="sw" style="background:var(--color-ok)"></i>Vorige top</span>
+      <span><i class="sw" style="background:var(--color-fg)"></i>Jouw richtpunt</span>
+    </div>
+    <div class="cy-chart" id="tz-chart"></div>
+    <details class="bz-more">
+      <summary>Waarom deze zone? De vier modellen (aan/uit te zetten)</summary>
+      <div class="cy-tw">
+        <table class="bz-table">
+          <thead><tr><th></th><th>Model</th><th class="r">Zone</th><th class="r">Gewicht</th></tr></thead>
+          <tbody id="tz-models"><tr><td colspan="4" class="cy-sub">laden…</td></tr></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+  <section class="cy-card" id="topsignalen">
+    <h2>Euforiesignalen <span class="bz-score" id="tz-score"></span></h2>
+    <p class="cy-note">Elke indicator wordt vergeleken met zijn eigen <b>toplijn</b>: een rechte lijn op logschaal door de hoogste waarde van elke cyclus sinds 2011, berekend op het deel boven het neutrale niveau (MVRV, Puell, Mayer en 2-jaars ×: boven 1; Pi Cycle: boven 50%; RSI: boven 50). Zo valt de lijn elke cyclus lager, zoals de toppen zelf. Rood = boven 85% van die lijn: daar pikte elke indicator 4 van de 5 eerdere toppen op. Fear &amp; Greed en funding hebben een vaste grens. Bij 5 of meer tegelijk lijkt de markt op een cyclustop.</p>
+    <div class="ind-tiles" id="tz-sig"></div>
+  </section>
+  <section class="cy-card" id="euforie">
+    <h2>Euforie-meter</h2>
+    <p class="cy-note">Gemiddelde van MVRV, Puell, Mayer, 2-jaars × en Pi Cycle, elk als % van zijn toplijn: 0% = neutraal, 100% = op de toplijn. Boven 85% (rode band) vielen de cyclustoppen. Let op: de toppen van november 2021 en oktober 2025 waren <b>stil</b>: de euforie piekte maanden eerder (februari 2021 en maart 2024), en op de prijs-top zelf stond de meter maar rond 30%.</p>
+    <div class="cy-tiles fut-tiles">
+      <div><div class="cy-lbl">Euforie nu</div><div class="cy-num" id="tz-meter-now">—</div><div class="cy-sub" id="tz-meter-sub">laden…</div></div>
+    </div>
+    <div class="cy-legend">
+      <span><i class="sw" style="background:var(--color-bad)"></i>Euforie (% van de toplijn)</span>
+      <span><i class="sw bear"></i>Topzone (vanaf 85%)</span>
+      <span><i class="sw top"></i>Cyclustop</span>
+    </div>
+    <div class="cy-chart" id="tz-meter"></div>
+  </section>
+  <section class="cy-card" id="topweek">
+    <h2>Topsignalen op de weekgrafiek <span class="bz-score" id="tw-score"></span></h2>
+    <p class="cy-note">Spiegelbeeld van de bodemsignalen. <b>Bearish divergentie</b>: de prijs maakt een hogere top, de indicator een lagere. <b>TD-verkoopsetup 9</b>: 9 weken op rij een slot boven dat van 4 weken eerder; perfect als de high van week 8 of 9 boven de highs van week 6 en 7 komt; daarna de <b>countdown 13</b>. Een weekslot <b>onder de Bull Market Support Band</b> na een bullmarkt bevestigt achteraf dat de top achter de rug is.</p>
+    <div class="ind-tiles" id="tw-sig"></div>
   </section>
   </div>
   <div class="cy-tab" data-tab="alerts" id="t-alerts">
@@ -1774,6 +1843,7 @@ window.hub = (() => {
     setText('pl-fair', usd(Math.round(fair(now)))); setText('pl-pos', `Prijs ${pct(P / fair(now) - 1)} t.o.v. de trendlijn`);
     setText('pl-floor', usd(Math.round(floor(now)))); setText('pl-ceil', usd(Math.round(ceil(now))));
     window.btcPL = { floor: floor(now), fair: fair(now) };
+    window.btcPLfair = fair;
     setText('pl-29', `${usd(Math.round(fair(tTop) / 1000) * 1000)} (trend) · ${usd(Math.round(ceil(tTop) / 1000) * 1000)} (plafond)`);
     const { W, H, svg } = frame(el, (el.clientWidth || 600) < 520 ? 300 : 380);
     const ml = cy.measure(svg, '$100k') + 10, mr = 12, mt = 10, mb = 26;
@@ -1860,6 +1930,7 @@ window.hub = (() => {
     setText('lgc-pos', d3.format('.0%')(Math.max(0, Math.min(1, posN))));
     setText('lgc-bot', usd(Math.round(botC(now))));
     setText('lgc-top29', usd(Math.round(topC(tTop) / 1000) * 1000));
+    window.btcLGC = { topC, botC };
     setText('lgc-bot30', usd(Math.round(botC(tTop + 365 * DAY) / 1000) * 1000));
     const { W, H, svg } = frame(el, (el.clientWidth || 600) < 520 ? 300 : 380);
     const ml = cy.measure(svg, '$100k') + 10, mr = 12, mt = 10, mb = 26;
@@ -2400,24 +2471,24 @@ window.bodem = (() => {
   };
 
   // ---- tekenen ----
-  const drawRange = (ms, cb) => {
-    const el = $('bz-chart'); if (!el || !ms.length || !window.hub || !hub.frame) return;
-    const P = price(), LOW = window.BTC_LOW || window.BTC_ANCHOR_DEFAULT.price;
+  // Zonegrafiek (bodem en top): kansverdeling bovenaan, per model een balk, referentielijnen (refs: {v, cls, lbl, anchor})
+  const drawZone = (elId, ms, cb, refs, pre) => {
+    const el = $(elId); if (!el || !ms.length || !window.hub || !hub.frame) return;
     const W0 = el.clientWidth || 600, rowH = 30, densH = 90, mt = 8, mb = 26;
     const H = mt + densH + 12 + ms.length * rowH + mb;
     const { W, svg } = hub.frame(el, H);
-    const ml = 8, mr = 8;
-    const x = d3.scaleLinear([Math.min(d3.min(ms, (m) => m.lo), LOW) * 0.94, Math.max(d3.max(ms, (m) => m.hi), P) * 1.04], [ml, W - mr]).nice();
+    const ml = 8, mr = 8, rv = refs.filter((q) => q.v > 0).map((q) => q.v);
+    const x = d3.scaleLinear([Math.min(d3.min(ms, (m) => m.lo), ...rv) * 0.94, Math.max(d3.max(ms, (m) => m.hi), ...rv) * 1.04], [ml, W - mr]).nice();
     const ticks = x.ticks(W0 < 520 ? 5 : 9);
     svg.append('g').selectAll('line').data(ticks).join('line').attr('class', 'cy-gl').attr('x1', x).attr('x2', x).attr('y1', mt).attr('y2', H - mb);
     svg.append('g').selectAll('text').data(ticks).join('text').attr('class', 'cy-tick').attr('x', x).attr('y', H - 8).attr('text-anchor', 'middle').text((d) => '$' + d3.format('~s')(d));
     const yb = mt + densH;
     if (cb) {
-      svg.append('rect').attr('class', 'bz-wide').attr('x', x(cb.wide[0])).attr('width', x(cb.wide[1]) - x(cb.wide[0])).attr('y', mt).attr('height', H - mb - mt);
-      svg.append('rect').attr('class', 'bz-core').attr('x', x(cb.core[0])).attr('width', x(cb.core[1]) - x(cb.core[0])).attr('y', mt).attr('height', H - mb - mt);
+      svg.append('rect').attr('class', pre + '-wide').attr('x', x(cb.wide[0])).attr('width', x(cb.wide[1]) - x(cb.wide[0])).attr('y', mt).attr('height', H - mb - mt);
+      svg.append('rect').attr('class', pre + '-core').attr('x', x(cb.core[0])).attr('width', x(cb.core[1]) - x(cb.core[0])).attr('y', mt).attr('height', H - mb - mt);
       const yd = d3.scaleLinear([0, d3.max(cb.pdf)], [yb, mt + 14]);
       const pts = cb.xs.map((v, i) => [v + cb.step / 2, cb.pdf[i]]).filter((p) => p[0] >= x.domain()[0] && p[0] <= x.domain()[1]);
-      svg.append('path').attr('class', 'bz-dens').attr('d', d3.area((p) => x(p[0]), yb, (p) => yd(p[1])).curve(d3.curveBasis)(pts));
+      svg.append('path').attr('class', pre + '-dens').attr('d', d3.area((p) => x(p[0]), yb, (p) => yd(p[1])).curve(d3.curveBasis)(pts));
       svg.append('text').attr('class', 'cy-lab').attr('x', x(cb.peak)).attr('y', mt + 10).attr('text-anchor', 'middle').text(`${r500(cb.core[0])}–${r500(cb.core[1])}`);
     }
     svg.append('line').attr('class', 'cy-gl').attr('x1', ml).attr('x2', W - mr).attr('y1', yb).attr('y2', yb);
@@ -2427,19 +2498,27 @@ window.bodem = (() => {
     g.append('text').attr('class', (m) => 'bz-rowlab' + (cfg.off[m.id] ? ' off' : ''))
       .attr('y', 10).attr('text-anchor', 'middle').text((m) => `${m.name} · ${kS(m.lo)}–${kS(m.hi)}`)
       .attr('x', function (m) { const hw = this.getComputedTextLength() / 2 + 2; return Math.min(Math.max(x((m.lo + m.hi) / 2), ml + hw), W - mr - hw); });
+    const boxes = [];
     const vline = (v, cls, lbl, anchor) => {
       if (v < x.domain()[0] || v > x.domain()[1]) return;
       svg.append('line').attr('class', cls).attr('x1', x(v)).attr('x2', x(v)).attr('y1', mt).attr('y2', H - mb);
       if (anchor === 'start' && x(v) > W - mr - 70) anchor = 'end';
       if (anchor === 'end' && x(v) < ml + 70) anchor = 'start';
-      svg.append('text').attr('class', 'cy-lab').attr('x', x(v) + (anchor === 'end' ? -4 : 4)).attr('y', yb - 4).attr('text-anchor', anchor).text(lbl);
+      // label een regel hoger zetten als het een eerder referentielabel raakt
+      const w = cy.measure(svg, lbl) + 4, x0 = anchor === 'end' ? x(v) - 4 - w : x(v) + 4;
+      let ty = yb - 4; while (boxes.some((b) => x0 < b[1] && x0 + w > b[0] && Math.abs(b[2] - ty) < 13)) ty -= 15;
+      boxes.push([x0, x0 + w, ty]);
+      svg.append('text').attr('class', 'cy-lab').attr('x', x(v) + (anchor === 'end' ? -4 : 4)).attr('y', ty).attr('text-anchor', anchor).text(lbl);
     };
-    vline(LOW, 'bz-low', `bodem ${kS(LOW)}`, 'end');
-    vline(P, 'bz-now', `nu ${kS(P)}`, 'start');
+    refs.forEach((q) => vline(q.v, q.cls, q.lbl, q.anchor));
+  };
+  const drawRange = (ms, cb) => {
+    const P = price(), LOW = window.BTC_LOW || window.BTC_ANCHOR_DEFAULT.price;
+    drawZone('bz-chart', ms, cb, [{ v: LOW, cls: 'bz-low', lbl: `bodem ${kS(LOW)}`, anchor: 'end' }, { v: P, cls: 'bz-now', lbl: `nu ${kS(P)}`, anchor: 'start' }], 'bz');
   };
 
-  const renderTable = (ms) => {
-    const tb = $('bz-models'); if (!tb) return;
+  const renderTable = (ms, tbId = 'bz-models') => {
+    const tb = $(tbId); if (!tb) return;
     tb.replaceChildren();
     ms.forEach((m) => {
       const tr = tb.insertRow(); if (cfg.off[m.id]) tr.className = 'off';
@@ -2614,6 +2693,32 @@ window.bodem = (() => {
     }
     return { bs, setups, thirteens, cd };
   };
+  // TD Sequential (verkoopkant), spiegelbeeld van tdSeq: setup 9 = 9 weken op rij een slot boven dat van 4 weken eerder;
+  // perfect = high van week 8 of 9 (of later, ≤13 weken) ≥ highs van week 6 en 7; countdown 13 = weken met slot ≥ high van
+  // 2 weken eerder, 13 geldt als de high ≥ het slot van countdown-week 8; stopt bij een koopsetup 9 of een slot onder TDST.
+  const tdSell = (rows) => {
+    const n = rows.length, ss = Array(n).fill(0), bs = Array(n).fill(0);
+    for (let i = 4; i < n; i++) { ss[i] = rows[i].c > rows[i - 4].c ? ss[i - 1] + 1 : 0; bs[i] = rows[i].c < rows[i - 4].c ? bs[i - 1] + 1 : 0; }
+    const setups = [], thirteens = []; let cd = null, setup = null;
+    for (let i = 0; i < n; i++) {
+      const w = rows[i];
+      if (ss[i] === 9) {
+        const h6 = rows[i - 3].h, h7 = rows[i - 2].h, ls = rows.slice(i - 8, i + 1).map((q) => q.l);
+        const max67 = h6 != null && h7 != null ? Math.max(h6, h7) : null;
+        const perf = max67 != null && ((w.h != null && w.h >= max67) || (rows[i - 1].h != null && rows[i - 1].h >= max67)) ? i : null;
+        setup = { i, max67, perf }; setups.push(setup);
+        const tdst = ls.every((v) => v != null) ? Math.min(...ls) : null;
+        if (!cd) cd = { start: i, n: 0, bars: [], tdst }; else if (tdst) cd.tdst = Math.min(cd.tdst || Infinity, tdst);
+      } else if (setup && setup.perf == null && setup.max67 != null && w.h != null && w.h >= setup.max67 && i - setup.i <= 13) setup.perf = i;
+      if (cd && (bs[i] >= 9 || (cd.tdst && w.c < cd.tdst))) cd = null;
+      if (cd && i >= 2 && rows[i - 2].h != null && w.c >= rows[i - 2].h) {
+        cd.n++; cd.bars.push(i);
+        if (cd.n === 13) { if (w.h != null && w.h >= rows[cd.bars[7]].c) { thirteens.push({ i, start: cd.start }); cd = null; } else { cd.n = 12; cd.bars.pop(); } }
+      }
+    }
+    return { ss, setups, thirteens, cd };
+  };
+
   const weekly = () => {
     if (!D.cm || !D.cm.length) return null;
     const rows = D.cm.filter((d) => new Date(d.t).getUTCDay() === 0).map((d) => ({ t: d.t, c: d.p }));
@@ -2634,7 +2739,17 @@ window.bodem = (() => {
     const divsOf = (lows, key, minUp) => { const out = []; for (let k = 1; k < lows.length; k++) { const a = lows[k - 1], b = lows[k]; if (b.t - a.t <= 60 * 7 * DAY && b.p <= a.p * 1.02 && b[key] >= a[key] + minUp) out.push([a, b]); } return out; };
     const rlows = swing('rsi', 40), mlows = swing('mp', 0);
     const crosses = rows.filter((r, i) => i && r.K != null && r.D != null && rows[i - 1].K != null && rows[i - 1].K <= rows[i - 1].D && r.K > r.D && Math.min(r.K, rows[i - 1].K) < 20 && Math.min(r.rsi, rows[i - 1].rsi) < 45);   // alleen in een zwakke markt (RSI < 45)
-    return { rows, rlows, mlows, rdivs: divsOf(rlows, 'rsi', 2), mdivs: divsOf(mlows, 'mp', 2), crosses, TD };
+    // spiegelbeeld voor toppen: swing highs, bearish divergenties (prijs hoger of gelijk, indicator ≥ 2 lager)
+    const dhigh = (t) => d3.max(D.cm.filter((d) => Math.abs(d.t - t) <= 7 * DAY), (d) => d.p);
+    const swingH = (key, lim) => { const out = []; rows.forEach((r, i) => { if (r[key] == null || r[key] <= lim) return; if (rows.slice(Math.max(0, i - 6), i + 7).every((q) => q[key] == null || q[key] <= r[key])) out.push({ ...r, p: dhigh(r.t), prov: i > n - 7 }); }); return out; };
+    const bearOf = (highs, key) => { const out = []; for (let k = 1; k < highs.length; k++) { const a = highs[k - 1], b = highs[k]; if (b.t - a.t <= 60 * 7 * DAY && b.p >= a.p * 0.98 && b[key] <= a[key] - 2) out.push([a, b]); } return out; };
+    const rhighs = swingH('rsi', 60), mhighs = swingH('mp', 0);
+    const TS = tdSell(rows);
+    // einde bullmarkt: weekslot onder de Bull Market Support Band na een echte bullmarkt (minstens 20 van de 40 weken ervoor boven de band)
+    const lw = rows[n - 1], band = lw.s20 && lw.e21 ? [Math.min(lw.s20, lw.e21), Math.max(lw.s20, lw.e21)] : null;
+    const wasAbove = rows.slice(Math.max(0, n - 41), n - 1).filter((q) => q.s20 && q.e21 && q.c > Math.max(q.s20, q.e21)).length >= 20;
+    const bmsbLoss = band ? { on: lw.c < band[0] && wasAbove, band, wasAbove } : null;
+    return { rows, rlows, mlows, rdivs: divsOf(rlows, 'rsi', 2), mdivs: divsOf(mlows, 'mp', 2), crosses, TD, rhighs, mhighs, rbear: bearOf(rhighs, 'rsi'), mbear: bearOf(mhighs, 'mp'), TS, bmsbLoss };
   };
   const renderRsi = () => {
     const Wd = weekly(); if (!Wd) { setText('rsi-now-sub', D.cm === null ? 'laden…' : 'niet bereikbaar'); return; }
@@ -2762,7 +2877,7 @@ window.bodem = (() => {
     }).filter(Boolean);
     const yrs = (t) => t / (365.25 * DAY);
     const logFit = (pts) => { if (pts.length < 2) return null; const xs = pts.map((p) => yrs(p.t)), ys = pts.map((p) => Math.log(p.v)); const mx = d3.mean(xs), my = d3.mean(ys); const a = d3.sum(xs, (x, i) => (x - mx) * (ys[i] - my)) / d3.sum(xs, (x) => (x - mx) ** 2); return (t) => Math.exp(my + a * (yrs(t) - mx)); };
-    const topF = logFit(topPts), lowF = logFit(lowPts);
+    const topF = excessFit(topPts, 1), lowF = logFit(lowPts);   // toplijn: rechte lijn door (MVRV − 1) op logschaal
     const tg = ev.find((e) => e.kind === 'verwachte top');
     const low4E = ev.find((e) => e.id === 'low4'), cur4 = low4E ? (() => { const w = D.cm.filter((d) => Math.abs(d.t - low4E.t) < 45 * DAY); const m = d3.least(w, (d) => d.mvrv); return m ? { t: low4E.t.getTime(), v: m.mvrv } : null; })() : null;
     if (tg && tg.price && topF) {
@@ -2955,6 +3070,193 @@ window.bodem = (() => {
     }
   };
 
+  // ===================== Top 2029: topzone, tijdvenster, euforiesignalen, topsignalen op de weekgrafiek =====================
+  // Toplijn op het deel boven een neutraal niveau b: rechte lijn op logschaal door (waarde − b) van elk cyclusmaximum.
+  // Zo daalt de lijn elke cyclus, maar nooit onder het neutrale niveau.
+  const excessFit = (pts, b) => {
+    const q = pts.filter((p) => p.v > b); if (q.length < 2) return null;
+    const Y = 365.25 * DAY, xs = q.map((p) => p.t / Y), ys = q.map((p) => Math.log(p.v - b));
+    const mx = d3.mean(xs), my = d3.mean(ys), a = d3.sum(xs, (x, i) => (x - mx) * (ys[i] - my)) / d3.sum(xs, (x) => (x - mx) ** 2);
+    const f = (t) => b + Math.exp(my + a * (t / Y - mx)); f.pts = q; return f;
+  };
+  const TOP_TH = 0.85;   // signaal aan vanaf 85% van het deel boven neutraal
+  const TOPIND = [
+    { id: 'MVRV', name: 'MVRV', base: 1, f: (v) => d3.format('.2f')(v) },
+    { id: 'Puell', name: 'Puell Multiple', base: 1, f: (v) => d3.format('.2f')(v) },
+    { id: 'Mayer', name: 'Mayer Multiple', base: 1, f: (v) => d3.format('.2f')(v) },
+    { id: 'M2y', name: 'Prijs ÷ 2-jaars gem.', base: 1, f: (v) => d3.format('.2f')(v) + '×' },
+    { id: 'Pi', name: 'Pi Cycle (111D ÷ 2×350D)', base: 0.5, f: (v) => d3.format('.0%')(v) },
+    { id: 'RSI', name: 'Weekly RSI', base: 50, f: (v) => d3.format('.0f')(v) },
+  ];
+  let indCache = null;
+  const indicators = () => {
+    if (!D.cm || !D.cm.length) return null;
+    if (indCache && indCache.n === D.cm.length) return indCache;
+    const P = D.cm.map((d) => d.p);
+    const sma = (k) => { let s = 0; return P.map((v, i) => { s += v; if (i >= k) s -= P[i - k]; return i >= k - 1 ? s / k : null; }); };
+    const d200 = sma(200), d730 = sma(730), d111 = sma(111), d350 = sma(350);
+    const ser = D.cm.map((d, i) => ({ t: d.t, p: d.p, MVRV: d.mvrv, Puell: d.pu7, Mayer: d200[i] ? d.p / d200[i] : null, M2y: d730[i] ? d.p / d730[i] : null, Pi: d350[i] ? d111[i] / (2 * d350[i]) : null }));
+    indCache = { n: D.cm.length, ser }; return indCache;
+  };
+  const topLines = () => {
+    const I = indicators(), ev = cy.rows(); if (!I || !ev) return null;
+    const Wd = weekly();
+    // cyclusvensters: tussen twee opeenvolgende bodems (alleen afgeronde cycli)
+    const bods = ev.filter((e) => e.kind === 'bodem' && e.price != null).map((e) => +e.t).sort((a, b) => a - b);
+    const wins = bods.slice(1).map((b, k) => [bods[k], b]);
+    const out = {};
+    TOPIND.forEach((d) => {
+      const src = d.id === 'RSI' ? (Wd ? Wd.rows.filter((q) => q.rsi != null).map((q) => ({ t: q.t, v: q.rsi })) : [])
+        : I.ser.filter((q) => q[d.id] != null && isFinite(q[d.id])).map((q) => ({ t: q.t, v: q[d.id] }));
+      const pts = wins.map(([a, b]) => d3.greatest(src.filter((q) => q.t > a && q.t < b), (q) => q.v)).filter(Boolean);
+      const f = excessFit(pts, d.base), cur = src[src.length - 1];
+      const share = f && cur ? (cur.v - d.base) / (f(cur.t) - d.base) : null;   // % van de toplijn (0 = neutraal)
+      out[d.id] = { ...d, src, pts, fit: f, cur, share, on: share != null && share >= TOP_TH };
+    });
+    return out;
+  };
+  // ---- topzone: vier modellen ----
+  const topModels = () => {
+    const ev = cy.rows() || [], tg = ev.find((e) => e.kind === 'verwachte top'), l4 = ev.find((e) => e.id === 'low4');
+    if (!tg || !l4) return [];
+    const tT = +tg.t, out = [], L = topLines(), rz = realized(), f2 = (v) => d3.format('.2f')(v);
+    if (L && L.MVRV.fit && rz) {
+      const yrs = Math.max(0.5, (tT - rz.t) / (365.25 * DAY)), lo = rz.rp * Math.pow(1.12, yrs), hi = rz.rp * Math.pow(1.24, yrs), m = L.MVRV.fit(tT);
+      out.push({ id: 'top-mvrv', name: 'MVRV-toplijn × realized price', lo: m * lo, hi: m * hi, w: 1,
+        why: `MVRV-toplijn ${f2(m)} rond de verwachte top; realized price groeit 12–24% per jaar (vorige cyclus +24%) van ${usd(Math.round(rz.rp))} naar ${usd(Math.round(lo))}–${usd(Math.round(hi))}.` });
+    }
+    if (window.btcPLfair) {
+      const pts = ev.filter((e) => e.kind === 'top' && e.cycle >= 1 && e.price).map((e) => ({ t: +e.t, v: e.price / window.btcPLfair(+e.t) }));
+      if (pts.length >= 2) {
+        const Y = 365.25 * DAY, xs = pts.map((p) => p.t / Y), ys = pts.map((p) => Math.log(p.v)), mx = d3.mean(xs), my = d3.mean(ys);
+        const a = d3.sum(xs, (x, i) => (x - mx) * (ys[i] - my)) / d3.sum(xs, (x) => (x - mx) ** 2), prem = Math.exp(my + a * (tT / Y - mx)), fair = window.btcPLfair(tT);
+        out.push({ id: 'top-pl', name: 'Power Law-trend × toppremie', lo: fair * prem * 0.9, hi: fair * prem * 1.1, w: 1,
+          why: `Trendwaarde rond de top ${usd(Math.round(fair))}. De top lag telkens minder ver boven de trend: ${pts.map((p) => f2(p.v) + '×').join(' → ')}; doorgetrokken ${f2(prem)}×.` });
+      }
+    }
+    if (window.btcLGC) {
+      const v = window.btcLGC.topC(tT);
+      out.push({ id: 'top-lgc', name: 'Groeicurve van de toppen', lo: v * 0.85, hi: v, w: 0.5,
+        why: `Curve door de laatste drie cyclustoppen: ${usd(Math.round(v))} rond de verwachte top. Half gewicht: de curve volgt de afnemende groei maar traag.` });
+    }
+    // bodem × vermenigvuldiger: de stijging van bodem naar volgende top (op logschaal) krimpt elke cyclus met een ongeveer vaste factor
+    const pairs = [1, 2, 3].map((c) => {
+      const b = d3.least(ev.filter((e) => e.kind === 'bodem' && e.cycle === c && e.price), (e) => e.price), t = d3.greatest(ev.filter((e) => e.kind === 'top' && e.cycle === c + 1 && e.price), (e) => e.price);
+      return b && t ? Math.log(t.price / b.price) : null;
+    }).filter((v) => v != null);
+    if (pairs.length >= 3) {
+      const fs = pairs.slice(1).map((v, k) => v / pairs[k]), last = pairs[pairs.length - 1];
+      const m1 = Math.exp(last * d3.min(fs)), m2 = Math.exp(last * d3.max(fs));
+      out.push({ id: 'top-mult', name: 'Bodem × vermenigvuldiger', lo: l4.price * m1, hi: l4.price * m2, w: 1,
+        why: `Van bodem naar volgende top: ${pairs.map((v) => '×' + d3.format('.0f')(Math.exp(v))).join(' → ')}. Op logschaal krimpt die stijging met factor ${fs.map(f2).join(' en ')}; vanaf de bodem van ${usd(l4.price)} geeft dat ×${d3.format('.1f')(m1)}–×${d3.format('.1f')(m2)}.` });
+    }
+    return out;
+  };
+  // ---- tijdvenster: halving → top en bodem → top van eerdere cycli ----
+  const topTiming = () => {
+    const ev = cy.rows(); if (!ev) return null;
+    const ht = [], bt = [];
+    [2, 3, 4].forEach((c) => {
+      const h = ev.find((e) => e.kind === 'halving' && e.cycle === c), t = d3.greatest(ev.filter((e) => e.kind === 'top' && e.cycle === c && e.price), (e) => e.price);
+      const b = d3.least(ev.filter((e) => e.kind === 'bodem' && e.cycle === c - 1 && e.price), (e) => e.price);
+      if (h && t) ht.push(t.t - h.t); if (b && t) bt.push(t.t - b.t);
+    });
+    const h5 = ev.find((e) => e.id === 'halving5'), l4 = ev.find((e) => e.id === 'low4');
+    if (!h5 || !l4 || !ht.length || !bt.length) return null;
+    const w1 = [+h5.t + d3.min(ht), +h5.t + d3.max(ht)], w2 = [+l4.t + d3.min(bt), +l4.t + d3.max(bt)];
+    const M = (x) => x / (30.44 * DAY);
+    return { w1, w2, a: Math.min(w1[0], w2[0]), b: Math.max(w1[1], w2[1]), htM: ht.map(M), btM: bt.map(M) };
+  };
+  const renderTop = () => {
+    if (!$('tz-core')) return;
+    const ev = cy.rows() || [], tg = ev.find((e) => e.kind === 'verwachte top'), prevTop = ev.find((e) => e.id === 'top4');
+    const ms = topModels(), cb = combine(ms), tm = topTiming(), L = topLines();
+    if (cb) {
+      setText('tz-core', `${r500(cb.core[0])} – ${r500(cb.core[1])}`);
+      setText('tz-wide', `${r500(cb.wide[0])} – ${r500(cb.wide[1])}`);
+      setText('tz-peak', r500(cb.peak));
+      setText('tz-core-sub', `${cb.act.length} modellen meegeteld. De helft van het gewicht valt in deze zone.`);
+      const g = $('tz-goal');
+      if (g && tg && tg.price) { const inZ = tg.price >= cb.core[0] && tg.price <= cb.core[1]; g.textContent = inZ ? `In de zone (${cy.usdS(tg.price)})` : tg.price > cb.core[1] ? `${pct(tg.price / cb.core[1] - 1)} erboven` : `${pct(tg.price / cb.core[0] - 1)} eronder`; g.className = 'wma-v ' + (inZ ? 'good' : 'warn'); }
+    }
+    if (tm) {
+      const dS = (t) => { const d = new Date(t); return `${d.getUTCDate()} ${M[d.getUTCMonth()]} ${d.getUTCFullYear()}`; }, f = (a) => `${d3.format('.1f')(d3.min(a))}–${d3.format('.1f')(d3.max(a))}`;
+      setText('tz-time', `${mon(tm.a)} – ${mon(tm.b)}`);
+      setText('tz-time-sub', `Tijdvenster: halving + ${f(tm.htM)} maanden (${dS(tm.w1[0])} – ${dS(tm.w1[1])}) en bodem + ${f(tm.btM)} maanden (${dS(tm.w2[0])} – ${dS(tm.w2[1])}), uit cyclus 2–4.` + (tg ? ` Jouw verwachte top: ${dS(+tg.t)}.` : ''));
+    }
+    try {
+      drawZone('tz-chart', ms, cb, [
+        ...(prevTop ? [{ v: prevTop.price, cls: 'bz-low', lbl: `vorige top ${kS(prevTop.price)}`, anchor: 'end' }] : []),
+        ...(tg && tg.price ? [{ v: tg.price, cls: 'bz-now', lbl: `richtpunt ${kS(tg.price)}`, anchor: 'start' }] : []),
+      ], 'tz');
+    } catch (e) { console.error(e); }
+    renderTable(ms, 'tz-models');
+    // ---- euforiesignalen ----
+    const box = $('tz-sig');
+    if (box && L) {
+      const fng = window.hub && hub.state.fng && hub.state.fng.length ? hub.state.fng[hub.state.fng.length - 1] : null, f7 = funding7();
+      const sig = TOPIND.map((d) => { const q = L[d.id]; return { name: d.name, ok: q.cur && q.fit ? q.on : null, val: q.cur ? d.f(q.cur.v) : '—', sub: q.fit && q.cur ? `${d3.format('.0%')(Math.max(0, q.share))} van de toplijn (${d.f(q.fit(q.cur.t))}) · topzone vanaf ${d.f(d.base + TOP_TH * (q.fit(q.cur.t) - d.base))}` : 'laden…' }; });
+      sig.push({ name: 'Extreme hebzucht (F&G ≥ 80)', ok: fng ? fng.v >= 80 : null, val: fng ? String(fng.v) : '—', sub: fng ? `${nlF(fng.cls)} · toppen 2017–2024: 90–95` : 'laden…' });
+      sig.push({ name: 'Funding hoog (≥ 30%/jaar, 7 d)', ok: f7 != null ? f7 >= 0.3 : null, val: f7 != null ? d3.format('+.0%')(f7) : '—', sub: 'Neutraal ±11%/jaar; hoog = veel hefboom-longs' });
+      const known = sig.filter((q) => q.ok != null), on = known.filter((q) => q.ok).length;
+      box.replaceChildren();
+      sig.forEach((q) => { const d = document.createElement('div'); d.className = 'ind' + (q.ok ? ' r' : ''); const a = document.createElement('div'); a.className = 'cy-lbl'; a.textContent = q.name; const b = document.createElement('div'); b.className = 'cy-num'; b.textContent = q.val; const c = document.createElement('div'); c.className = 'cy-sub'; c.textContent = q.sub; d.append(a, b, c); box.append(d); });
+      setText('tz-score', known.length ? `${on}/${known.length} aan` : '');
+    }
+    // ---- euforie-meter ----
+    renderMeter(L);
+    // ---- topsignalen op de weekgrafiek ----
+    const tw = $('tw-sig'), Wd = weekly();
+    if (tw && Wd) {
+      const rows = Wd.rows, lastRow = rows[rows.length - 1], yrAgo = Date.now() - 52 * 7 * DAY, recent4 = Date.now() - 4 * 7 * DAY - DAY, recent13 = Date.now() - 13 * 7 * DAY - DAY;
+      const dS = (t) => cy.date(new Date(t).toISOString().slice(0, 10)), k$ = (v) => usd(Math.round(v));
+      const chain = (pairs, highs, key, fmt) => { const last = highs[highs.length - 1]; if (!last || last.t < yrAgo) return null; const ch = [last]; for (let k = pairs.length - 1; k >= 0; k--) if (pairs[k][1].t === ch[0].t) ch.unshift(pairs[k][0]); return ch.length < 2 ? null : `${ch.map((q) => fmt(q[key])).join(' → ')} bij prijs ${ch.map((q) => cy.usdS(q.p)).join(' → ')}${ch[ch.length - 1].prov ? ' (voorlopig)' : ''}`; };
+      const rb = chain(Wd.rbear, Wd.rhighs, 'rsi', (v) => d3.format('.0f')(v)), mb = chain(Wd.mbear, Wd.mhighs, 'mp', (v) => d3.format('.1f')(v) + '%');
+      const TS = Wd.TS, st = TS.setups[TS.setups.length - 1], s9 = st && rows[st.i].t >= recent4 ? st : null, sOpen = st && rows[st.i].t >= recent13 ? st : null;
+      const t13 = TS.thirteens.filter((q) => rows[q.i].t >= recent4).pop(), ssNow = TS.ss[rows.length - 1];
+      const bl = Wd.bmsbLoss;
+      const ws = [
+        { name: 'RSI bearish divergentie', ok: !!rb, val: rb ? 'Ja' : 'Nee', sub: rb || 'Geen lagere RSI-top bij een hogere prijs' },
+        { name: 'MACD bearish divergentie', ok: !!mb, val: mb ? 'Ja' : 'Nee', sub: mb ? `MACD (% van prijs) ${mb}` : 'Geen lagere MACD-top bij een hogere prijs' },
+        { name: 'TD-verkoopsetup 9', ok: !!s9, val: s9 ? '9' : String(ssNow), sub: s9 ? `Voltooid op ${dS(rows[s9.i].t)}` : ssNow ? `Telling ${ssNow} van 9 (weekslot boven dat van 4 weken eerder)` : 'Geen telling' },
+        { name: 'TD-verkoop 9 perfect', ok: !!(sOpen && sOpen.perf != null), val: sOpen ? (sOpen.perf != null ? 'Ja' : 'Nee') : '—', sub: sOpen ? (sOpen.perf != null ? `Perfect op ${dS(rows[sOpen.perf].t)}` : `Wacht op een high ≥ ${k$(sOpen.max67)}`) : 'Pas na een verkoopsetup 9' },
+        { name: 'TD-verkoop-countdown 13', ok: !!t13, val: t13 ? '13' : TS.cd ? `${TS.cd.n}/13` : '—', sub: t13 ? `Voltooid op ${dS(rows[t13.i].t)}` : TS.cd ? `Loopt sinds de setup van ${dS(rows[TS.cd.start].t)}` : 'Start pas na een verkoopsetup 9' },
+        { name: 'Bullmarkt voorbij (slot onder BMSB)', ok: bl ? bl.on : null, val: bl ? (bl.on ? 'Ja' : 'Nee') : '—', sub: bl ? `Band ${k$(bl.band[0])}–${k$(bl.band[1])}` + (bl.wasAbove ? '' : ' · telt pas na een bullmarkt (20 van 40 weken boven de band)') : '—' },
+      ];
+      tw.replaceChildren();
+      ws.forEach((q) => { const d = document.createElement('div'); d.className = 'ind' + (q.ok ? ' r' : ''); const a = document.createElement('div'); a.className = 'cy-lbl'; a.textContent = q.name; const b = document.createElement('div'); b.className = 'cy-num'; b.textContent = q.val; const c = document.createElement('div'); c.className = 'cy-sub'; c.textContent = q.sub; d.append(a, b, c); tw.append(d); });
+      setText('tw-score', `${ws.filter((q) => q.ok).length}/${ws.length} aan`);
+    }
+  };
+  // Euforie-meter: gemiddelde % van de toplijn van MVRV, Puell, Mayer, 2-jaars × en Pi Cycle (0 = neutraal, 1 = op de toplijn)
+  const renderMeter = (L) => {
+    const el = $('tz-meter'), I = indicators(); if (!el || !L || !I || !hub.frame) return;
+    const ids = ['MVRV', 'Puell', 'Mayer', 'M2y', 'Pi'], ev = cy.rows() || [];
+    const rows = I.ser.filter((q) => q.t >= Date.UTC(2013, 0, 1)).map((q) => {
+      const v = ids.map((id) => { const d = L[id]; if (!d.fit || q[id] == null || !isFinite(q[id])) return null; return Math.max(0, Math.min(1.5, (q[id] - d.base) / (d.fit(q.t) - d.base))); }).filter((x) => x != null);
+      return { t: q.t, p: q.p, m: v.length >= 3 ? d3.mean(v) : null };
+    }).filter((q) => q.m != null);
+    if (rows.length < 10) return;
+    const last = rows[rows.length - 1];
+    setText('tz-meter-now', d3.format('.0%')(last.m));
+    const bods = ev.filter((e) => e.kind === 'bodem' && e.price != null).map((e) => +e.t).sort((a, b) => a - b);
+    const pk = bods.slice(1).map((b, k) => { const w = rows.filter((q) => q.t > bods[k] && q.t < b); const m = d3.greatest(w, (q) => q.m); return m && m.t >= rows[0].t + 200 * DAY ? `${new Date(m.t).getUTCFullYear()}: ${d3.format('.0%')(m.m)}` : null; }).filter(Boolean);
+    setText('tz-meter-sub', `Hoogste per cyclus: ${pk.join(' · ')}`);
+    const { W, H, svg } = hub.frame(el, (el.clientWidth || 600) < 520 ? 230 : 270);
+    const ml = cy.measure(svg, '150%') + 10, mr = 10, mt = 10, mb = 26;
+    const x = d3.scaleUtc([new Date(rows[0].t), new Date(rows[rows.length - 1].t)], [ml, W - mr]);
+    const y = d3.scaleLinear([0, 1.5], [H - mb, mt]);
+    svg.append('rect').attr('class', 'tz-band').attr('x', ml).attr('width', W - mr - ml).attr('y', y(1.5)).attr('height', y(TOP_TH) - y(1.5));
+    const yt = [0, 0.5, TOP_TH, 1, 1.5];
+    svg.append('g').selectAll('line').data(yt).join('line').attr('class', (d) => d === TOP_TH ? 'cy-ref' : 'cy-gl').attr('x1', ml).attr('x2', W - mr).attr('y1', y).attr('y2', y);
+    svg.append('g').selectAll('text').data(yt).join('text').attr('class', 'cy-tick').attr('x', ml - 6).attr('y', y).attr('dy', '0.32em').attr('text-anchor', 'end').text((d) => d3.format('.0%')(d));
+    hub.timeAxis(svg, x, W, H);
+    svg.append('path').attr('fill', 'none').style('stroke', 'var(--color-bad)').attr('stroke-width', 1.4).attr('d', d3.line((q) => x(new Date(q.t)), (q) => y(q.m))(rows));
+    const tops = ev.filter((e) => e.kind === 'top' && e.cycle >= 1 && e.t.getTime() >= rows[0].t);
+    svg.append('g').selectAll('circle').data(tops).join('circle').attr('r', 4).attr('class', 'cy-pt k-top').attr('cx', (e) => x(e.t)).attr('cy', (e) => { const q = rows[d3.bisector((r) => r.t).center(rows, +e.t)]; return y(q.m); });
+    hub.timeHover(el, svg, W, H, x, rows, (q) => [new Date(q.t).toISOString().slice(0, 10), `Euforie ${d3.format('.0%')(q.m)} van de toplijn`, `Prijs ${usd(Math.round(q.p))}`]);
+  };
+
   let busy = false;
   const render = () => {
     if (busy || !window.cy || !window.hub) return;
@@ -2971,6 +3273,7 @@ window.bodem = (() => {
       try { renderPuell(); } catch (e) { console.error(e); }
       try { renderRsi(); } catch (e) { console.error(e); }
       try { renderFngDips(); } catch (e) { console.error(e); }
+      try { renderTop(); } catch (e) { console.error(e); }
     } finally { busy = false; }
   };
 

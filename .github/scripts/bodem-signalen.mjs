@@ -5,6 +5,7 @@
 //   variable NTFY_SERVER  eigen ntfy-server (optioneel, standaard https://ntfy.sh)
 //   variable MINER_JTH    gemiddelde efficiëntie van het netwerk in J/TH (optioneel, standaard 22)
 //   variable MINER_KWH    stroomprijs in $/kWh (optioneel, standaard 0.05)
+// Topsignalen (euforiescore, eigen score) en topkant van de weekgrafiek: zie topSignals().
 // Extra signalen (tellen niet mee in de score): dip van 20%, 10+ dagen extreme angst en de weeksignalen
 // (divergentie op RSI en MACD, Stoch RSI-kruising, TD 9, perfecte TD 9, TD-countdown 13, onder het 2-jaars gemiddelde,
 // boven de Bull Market Support Band).
@@ -69,7 +70,8 @@ const loadAll = async () => {
       }
       return out;
     }),
-    tryLoad('Coin Metrics (prijshistorie)', async () => (await getJson('https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD&frequency=1d&page_size=10000&start_time=2018-01-01')).data.map((d) => ({ t: Date.parse(d.time), close: +d.PriceUSD })).filter((d) => d.close > 0)),
+    // dagreeks van Coin Metrics sinds 2010 (prijs, MVRV, uitgifte): weeksignalen en toplijnen, zelfde bron als het dashboard
+    tryLoad('Coin Metrics (geschiedenis)', async () => (await getJson('https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD,CapMVRVCur,IssTotUSD&frequency=1d&page_size=10000&start_time=2010-07-01')).data.map((d) => ({ t: Date.parse(d.time), close: +d.PriceUSD, mvrv: d.CapMVRVCur != null ? +d.CapMVRVCur : null, iss: d.IssTotUSD != null ? +d.IssTotUSD : null })).filter((d) => d.close > 0)),
   ]);
   const price = ticker || hlCtx || (daily ? daily[daily.length - 1].close : null);
   return { daily, price, cm, hr, fees, diff, funding, fng, cmPx, cb };
@@ -111,6 +113,30 @@ export const tdSeq = (rows) => {
   return { bs, setups, thirteens, cd };
 };
 
+// TD Sequential (verkoopkant), spiegelbeeld van tdSeq (zelfde regels als het dashboard)
+export const tdSell = (rows) => {
+  const n = rows.length, ss = Array(n).fill(0), bs = Array(n).fill(0);
+  for (let i = 4; i < n; i++) { ss[i] = rows[i].c > rows[i - 4].c ? ss[i - 1] + 1 : 0; bs[i] = rows[i].c < rows[i - 4].c ? bs[i - 1] + 1 : 0; }
+  const setups = [], thirteens = []; let cd = null, setup = null;
+  for (let i = 0; i < n; i++) {
+    const w = rows[i];
+    if (ss[i] === 9) {
+      const h6 = rows[i - 3].h, h7 = rows[i - 2].h, ls = rows.slice(i - 8, i + 1).map((q) => q.l);
+      const max67 = h6 != null && h7 != null ? Math.max(h6, h7) : null;
+      const perf = max67 != null && ((w.h != null && w.h >= max67) || (rows[i - 1].h != null && rows[i - 1].h >= max67)) ? i : null;
+      setup = { i, max67, perf }; setups.push(setup);
+      const tdst = ls.every((v) => v != null) ? Math.min(...ls) : null;
+      if (!cd) cd = { start: i, n: 0, bars: [], tdst }; else if (tdst) cd.tdst = Math.min(cd.tdst || Infinity, tdst);
+    } else if (setup && setup.perf == null && setup.max67 != null && w.h != null && w.h >= setup.max67 && i - setup.i <= 13) setup.perf = i;
+    if (cd && (bs[i] >= 9 || (cd.tdst && w.c < cd.tdst))) cd = null;
+    if (cd && i >= 2 && rows[i - 2].h != null && w.c >= rows[i - 2].h) {
+      cd.n++; cd.bars.push(i);
+      if (cd.n === 13) { if (w.h != null && w.h >= rows[cd.bars[7]].c) { thirteens.push({ i, start: cd.start }); cd = null; } else { cd.n = 12; cd.bars.pop(); } }
+    }
+  }
+  return { ss, setups, thirteens, cd };
+};
+
 export const weekly = (daily, now = Date.now(), cb = null) => {
   const wk = daily.filter((r) => new Date(r.t).getUTCDay() === 0 && r.t + DAY <= now).map((r) => ({ t: r.t, c: r.close }));
   const C = wk.map((w) => w.c), n = C.length;
@@ -147,7 +173,22 @@ export const weekly = (daily, now = Date.now(), cb = null) => {
   const L = rows[rows.length - 1];
   const need67 = L.td >= 7 && L.td < 9 ? Math.min(rows[rows.length - 1 - (L.td - 6)].l, rows[rows.length - 1 - (L.td - 7)].l) : null;
   const tdx = { setupOpen, t13: t13 ? { row: rows[t13.i], start: rows[t13.start] } : null, cd: TD.cd ? { n: TD.cd.n, start: rows[TD.cd.start] } : null, need67 };
-  return { last: rows[rows.length - 1], rdiv: divs(swing('rsi', 40), 'rsi'), mdiv: divs(swing('mp', 0), 'mp'), cross, td9, tdx };
+  // topkant (spiegelbeeld): swing highs, bearish divergentie-keten op de meest recente top, TD-verkoop, einde bullmarkt
+  const dhigh = (t) => Math.max(...daily.filter((d) => Math.abs(d.t - t) <= 7 * DAY).map((d) => d.close));
+  const swingH = (key, lim) => { const out = []; rows.forEach((r, i) => { if (r[key] == null || r[key] <= lim) return; if (rows.slice(Math.max(0, i - 6), i + 7).every((q) => q[key] == null || q[key] <= r[key])) out.push({ ...r, p: dhigh(r.t), prov: i > n - 7 }); }); return out; };
+  const bears = (highs, key) => {
+    const last = highs[highs.length - 1]; if (!last || last.t < now - 52 * 7 * DAY) return [];
+    const out = [];
+    for (let k = highs.length - 1; k >= 1; k--) { const a = highs[k - 1], b = highs[k]; if (b.t - a.t <= 60 * 7 * DAY && b.p >= a.p * 0.98 && b[key] <= a[key] - 2) out.unshift([a, b]); else break; }
+    return out;
+  };
+  const TS = tdSell(rows), sSet = TS.setups[TS.setups.length - 1] || null;
+  const sOpen = sSet && rows[sSet.i].t >= now - 13 * 7 * DAY - DAY ? { ...sSet, row: rows[sSet.i], perfRow: sSet.perf != null ? rows[sSet.perf] : null } : null;
+  const s9 = sSet && rows[sSet.i].t >= last4 ? rows[sSet.i] : null, s13 = TS.thirteens.filter((q) => rows[q.i].t >= last4).pop();
+  const band = L.s20 && L.e21 ? [Math.min(L.s20, L.e21), Math.max(L.s20, L.e21)] : null;
+  const wasAbove = rows.slice(Math.max(0, n - 41), n - 1).filter((q) => q.s20 && q.e21 && q.c > Math.max(q.s20, q.e21)).length >= 20;
+  const top = { rbear: bears(swingH('rsi', 60), 'rsi'), mbear: bears(swingH('mp', 0), 'mp'), s9, sOpen, s13: s13 ? { row: rows[s13.i], start: rows[s13.start] } : null, scd: TS.cd ? { n: TS.cd.n, start: rows[TS.cd.start] } : null, ssNow: TS.ss[n - 1], bmsb: band ? { on: L.c < band[0] && wasAbove, band, wasAbove } : null };
+  return { last: rows[rows.length - 1], rows, rdiv: divs(swing('rsi', 40), 'rsi'), mdiv: divs(swing('mp', 0), 'mp'), cross, td9, tdx, top };
 };
 
 const NL = { 'Extreme Fear': 'extreme angst', Fear: 'angst', Neutral: 'neutraal', Greed: 'hebzucht', 'Extreme Greed': 'extreme hebzucht' };
@@ -164,6 +205,7 @@ export const signals = (d, cfg = {}) => {
     const hi = Math.max(...d.daily.slice(-120).map((r) => r.close), P), v = P / hi - 1;
     out.push({ id: 'dip', name: 'Dip: 20% onder top van 120 dagen', v, on: v < -0.2, off: v > -0.18, txt: `${pct(v)} onder ${fmt(hi)}` });
     const w = weekly(d.cmPx && d.cmPx.length > 800 ? d.cmPx : d.daily, Date.now(), d.cb), L = w.last;
+    d.wk = w;
     if (L && L.rsi != null) {
       const k = (v) => '$' + (v / 1000).toFixed(1).replace('.', ',') + 'k';
       const chain = (dv, key, f) => { const ch = [dv[0][0], ...dv.map(([, b]) => b)]; return `${ch.map((q) => f(q[key])).join(' → ')} bij prijs ${ch.map((q) => k(q.p)).join(' → ')}${ch[ch.length - 1].prov ? ' (laatste bodem voorlopig)' : ''}`; };
@@ -226,6 +268,58 @@ export const signals = (d, cfg = {}) => {
 // De acht kapitulatiesignalen van het dashboard tellen mee in de score (de twee dip-signalen niet)
 const SCORE_IDS = ['wma', 'mvrv', 'ribbon', 'miner', 'puell', 'funding', 'fng', 'diff'];
 
+// ---- Topsignalen (zelfde regels als het dashboard-tabblad 'Top 2029') ----
+// Toplijn per indicator: rechte lijn op logschaal door (cyclusmaximum − neutraal niveau), cyclusvensters tussen de bodems.
+// Signaal aan vanaf 85% van het deel boven neutraal. Fear & Greed ≥ 80 en funding ≥ 30%/jaar hebben een vaste grens.
+const TOP_TH = 0.85;
+const BOTTOMS = ['2010-07-17', '2011-11-18', '2015-01-14', '2018-12-15', '2022-11-21'].map((s) => Date.parse(s + 'T00:00:00Z'));
+const excessFit = (pts, b) => {
+  const q = pts.filter((p) => p.v > b); if (q.length < 2) return null;
+  const Y = 365.25 * DAY, xs = q.map((p) => p.t / Y), ys = q.map((p) => Math.log(p.v - b)), mx = mean(xs), my = mean(ys);
+  const a = xs.reduce((s2, x, i) => s2 + (x - mx) * (ys[i] - my), 0) / xs.reduce((s2, x) => s2 + (x - mx) ** 2, 0);
+  return (t) => b + Math.exp(my + a * (t / Y - mx));
+};
+export const topSignals = (d, cycleLowT) => {
+  const out = [], cm = d.cmPx; if (!cm || cm.length < 2000) return { sigs: out, meter: null };
+  const P = cm.map((q) => q.close), sma = (k) => { let s2 = 0; return P.map((v, i) => { s2 += v; if (i >= k) s2 -= P[i - k]; return i >= k - 1 ? s2 / k : null; }); };
+  const d200 = sma(200), d730 = sma(730), d111 = sma(111), d350 = sma(350);
+  const iss = cm.map((q) => q.iss || 0); let si = 0; const is365 = iss.map((v, i) => { si += v; if (i >= 365) si -= iss[i - 365]; return i >= 364 && si > 0 ? si / 365 : null; });
+  const pu = cm.map((q, i) => (is365[i] && q.iss ? q.iss / is365[i] : null));
+  const pu7 = pu.map((v, i) => { const w2 = pu.slice(Math.max(0, i - 6), i + 1).filter((x) => x); return v && w2.length ? mean(w2) : null; });
+  const ser = { MVRV: cm.map((q) => (q.t >= Date.UTC(2011, 0, 1) ? q.mvrv : null)), Puell: pu7, Mayer: P.map((p, i) => (d200[i] ? p / d200[i] : null)), M2y: P.map((p, i) => (d730[i] ? p / d730[i] : null)), Pi: d111.map((v, i) => (d350[i] ? v / (2 * d350[i]) : null)) };
+  const bods = [...BOTTOMS, ...(cycleLowT ? [cycleLowT] : [])], wins = bods.slice(1).map((b, k) => [bods[k], b]);
+  const lineOf = (src, b) => excessFit(wins.map(([a, c]) => { let m = null; src.forEach((q) => { if (q.t > a && q.t < c && q.v != null && isFinite(q.v) && (!m || q.v > m.v)) m = q; }); return m; }).filter(Boolean), b);
+  const defs = [['top_mvrv', 'MVRV', 'MVRV', 1, (v) => num(v)], ['top_puell', 'Puell', 'Puell Multiple', 1, (v) => num(v)], ['top_mayer', 'Mayer', 'Mayer Multiple', 1, (v) => num(v)], ['top_m2y', 'M2y', 'Prijs ÷ 2-jaars gemiddelde', 1, (v) => num(v) + '×'], ['top_pi', 'Pi', 'Pi Cycle (111D ÷ 2×350D)', 0.5, (v) => Math.round(v * 100) + '%']];
+  const shares = [];
+  defs.forEach(([id, key, name, b, f]) => {
+    const src = cm.map((q, i) => ({ t: q.t, v: ser[key][i] })), fit = lineOf(src, b), cur = [...src].reverse().find((q) => q.v != null && isFinite(q.v));
+    if (!fit || !cur) return;
+    const sh = (cur.v - b) / (fit(cur.t) - b); shares.push(Math.max(0, Math.min(1.5, sh)));
+    out.push({ id, name: `Topsignaal: ${name}`, v: sh, on: sh >= TOP_TH, off: sh < TOP_TH - 0.05, txt: `${f(cur.v)} = ${Math.round(Math.max(0, sh) * 100)}% van de toplijn (${f(fit(cur.t))}), topzone vanaf ${f(b + TOP_TH * (fit(cur.t) - b))}` });
+  });
+  if (d.wk && d.wk.rows) {
+    const src = d.wk.rows.filter((q) => q.rsi != null).map((q) => ({ t: q.t, v: q.rsi })), fit = lineOf(src, 50), cur = src[src.length - 1];
+    if (fit && cur) { const sh = (cur.v - 50) / (fit(cur.t) - 50); out.push({ id: 'top_rsi', name: 'Topsignaal: weekly RSI', v: sh, on: sh >= TOP_TH, off: sh < TOP_TH - 0.05, txt: `RSI ${Math.round(cur.v)} = ${Math.round(Math.max(0, sh) * 100)}% van de toplijn (${Math.round(fit(cur.t))}), topzone vanaf ${Math.round(50 + TOP_TH * (fit(cur.t) - 50))}` }); }
+  }
+  if (d.fng && d.fng.length) { const f = d.fng[d.fng.length - 1]; out.push({ id: 'top_fng', name: 'Topsignaal: extreme hebzucht (F&G ≥ 80)', v: f.v, on: f.v >= 80, off: f.v < 75, txt: `F&G ${f.v} (${NL[f.cls] || f.cls})` }); }
+  if (d.funding && d.funding.length) { const v = mean(d.funding) * 24 * 365; out.push({ id: 'top_funding', name: 'Topsignaal: funding hoog (≥ 30%/jaar)', v, on: v >= 0.3, off: v < 0.25, txt: `${pct(v)} per jaar (neutraal ±11%)` }); }
+  // weeksignalen aan de topkant (tellen niet mee in de euforiescore)
+  const T = d.wk && d.wk.top;
+  if (T) {
+    const k = (v) => '$' + (v / 1000).toFixed(1).replace('.', ',') + 'k', dS = (t) => { const x = new Date(t); return `${x.getUTCDate()}/${x.getUTCMonth() + 1}`; };
+    const chain = (dv, key, f) => { const ch = [dv[0][0], ...dv.map(([, b]) => b)]; return `${ch.map((q) => f(q[key])).join(' → ')} bij prijs ${ch.map((q) => k(q.p)).join(' → ')}${ch[ch.length - 1].prov ? ' (laatste top voorlopig)' : ''}`; };
+    out.push({ id: 'top_rsibear', name: 'Topsignaal: bearish divergentie (weekly RSI)', v: T.rbear.length ? 1 : 0, on: T.rbear.length > 0, off: !T.rbear.length, txt: T.rbear.length ? `RSI ${chain(T.rbear, 'rsi', (v) => Math.round(v))}` : 'geen lagere RSI-top bij een hogere prijs' });
+    out.push({ id: 'top_macdbear', name: 'Topsignaal: bearish divergentie (weekly MACD)', v: T.mbear.length ? 1 : 0, on: T.mbear.length > 0, off: !T.mbear.length, txt: T.mbear.length ? `MACD ${chain(T.mbear, 'mp', (v) => num(v, 1) + '%')}` : 'geen lagere MACD-top bij een hogere prijs' });
+    out.push({ id: 'top_td9', name: 'Topsignaal: TD-verkoopsetup 9 (week)', v: T.s9 ? 1 : 0, on: !!T.s9, off: !T.s9, txt: T.s9 ? `voltooid in de week van ${dS(T.s9.t)}` : `telling ${T.ssNow} van 9` });
+    out.push({ id: 'top_td9p', name: 'Topsignaal: TD-verkoop 9 perfect (week)', v: T.sOpen && T.sOpen.perfRow ? 1 : 0, on: !!(T.sOpen && T.sOpen.perfRow), off: !(T.sOpen && T.sOpen.perfRow), txt: T.sOpen ? (T.sOpen.perfRow ? `perfect in de week van ${dS(T.sOpen.perfRow.t)}` : `nog niet perfect: high ≥ ${fmt(T.sOpen.max67)} nodig`) : 'geen verkoopsetup 9 in de laatste 13 weken' });
+    out.push({ id: 'top_td13', name: 'Topsignaal: TD-verkoop-countdown 13 (week)', v: T.s13 ? 1 : 0, on: !!T.s13, off: !T.s13, txt: T.s13 ? `voltooid in de week van ${dS(T.s13.row.t)}` : T.scd ? `countdown ${T.scd.n}/13` : 'start pas na een verkoopsetup 9' });
+    if (T.bmsb) out.push({ id: 'top_bmsb', name: 'Topsignaal: bullmarkt voorbij (weekslot onder BMSB)', v: T.bmsb.on ? 1 : 0, on: T.bmsb.on, off: !T.bmsb.on, txt: `band ${fmt(T.bmsb.band[0])}–${fmt(T.bmsb.band[1])}` + (T.bmsb.wasAbove ? '' : ' (telt pas na een bullmarkt)') });
+  }
+  return { sigs: out, meter: shares.length >= 3 ? mean(shares) : null };
+};
+const TOP_SCORE_IDS = ['top_mvrv', 'top_puell', 'top_mayer', 'top_m2y', 'top_pi', 'top_rsi', 'top_fng', 'top_funding'];
+const TOP_WEEK_IDS = ['top_rsibear', 'top_macdbear', 'top_td9', 'top_td9p', 'top_td13', 'top_bmsb'];
+
 // Nieuwe toestand met hysterese; onbekende signalen (bron plat) behouden hun vorige stand
 export const step = (prev, sigs) => {
   const state = { ...prev }, changes = [];
@@ -277,13 +371,21 @@ const main = async () => {
   const d = await loadAll();
   if (!d.price) throw new Error('Geen BTC-koers bereikbaar (Bitstamp en Hyperliquid).');
   const sigs = signals(d, { jth: process.env.MINER_JTH, kwh: process.env.MINER_KWH });
+  const clT = cycleLow(d.daily, d.price);
+  const TOP = topSignals(d, clT ? clT.t : null);
+  sigs.push(...TOP.sigs);
   const { state, changes } = step(saved.signals, sigs);
+  const tKnown = TOP_SCORE_IDS.filter((id) => state[id] !== undefined), tScore = tKnown.filter((id) => state[id]).length, prevT = saved.topScore;
+  const tUp = prevT != null && ((prevT < 3 && tScore >= 3) || (prevT < 5 && tScore >= 5));
   const known = SCORE_IDS.filter((id) => state[id] !== undefined), score = known.filter((id) => state[id]).length;
   const prevScore = saved.score;
 
   const byId = new Map(sigs.map((s) => [s.id, s]));
   const overview = [...SCORE_IDS, 'dip', 'fngstreak', 'rsidiv', 'macddiv', 'stochx', 'td9', 'td9p', 'td13', 'ma2y', 'bmsb'].filter((id) => byId.has(id)).map((id) => { const s = byId.get(id); return `${state[id] ? '🟢' : '⚪'} ${s.name}: ${s.txt}`; });
-  const head = `BTC ${fmt(d.price)} · kapitulatiescore ${score}/${known.length}`;
+  const head = `BTC ${fmt(d.price)} · kapitulatiescore ${score}/${known.length} · euforiescore ${tScore}/${tKnown.length}`;
+  const topOn = [...TOP_SCORE_IDS, ...TOP_WEEK_IDS].filter((id) => byId.has(id) && state[id]);
+  const topLines = topOn.length ? topOn.map((id) => `🔴 ${byId.get(id).name.replace('Topsignaal: ', '')}: ${byId.get(id).txt}`)
+    : [`🔴 Topsignalen: 0/${tKnown.length} aan` + (TOP.meter != null ? ` · euforie-meter ${Math.round(TOP.meter * 100)}% van de toplijn (topzone vanaf 85%)` : '')];
   // nieuwe cyclus-low: de prijs zakt onder de laagste koers sinds de top
   const cl = cycleLow(d.daily, d.price);
   let cycle = saved.cycleLow || null, newLow = null;
@@ -296,10 +398,11 @@ const main = async () => {
 
   const scoreUp = prevScore != null && ((prevScore < 3 && score >= 3) || (prevScore < 5 && score >= 5));
   if (first || process.env.MODE === 'status') {
-    await send(first ? 'Bodemsignalen staan aan' : 'Bodemsignalen: overzicht', [head, '', ...overview, '', 'Je krijgt een melding zodra een van deze signalen aan of uit gaat.'].join('\n'), 2, ['bar_chart']);
+    await send(first ? 'Bodemsignalen staan aan' : 'Bodemsignalen: overzicht', [head, '', ...overview, '', 'Topsignalen:', ...topLines, '', 'Je krijgt een melding zodra een van deze signalen aan of uit gaat.'].join('\n'), 2, ['bar_chart']);
   } else if (changes.length || newLow) {
     const ons = changes.filter((c) => c.now);
-    const lines = changes.map((c) => `${c.now ? '🟢 AAN' : '⚪ UIT'} · ${c.name}: ${c.txt}`);
+    const isTop = (c) => c.id.startsWith('top_');
+    const lines = changes.map((c) => `${c.now ? (isTop(c) ? '🔴 AAN' : '🟢 AAN') : '⚪ UIT'} · ${c.name}: ${c.txt}`);
     const title = newLow ? `📉 Nieuwe cyclus-low: ${fmt(newLow.now.price)}` + (changes.length ? ` · ${changes.length} signaal${changes.length > 1 ? 'en' : ''} veranderd` : '')
       : changes.length === 1
       ? `${changes[0].now ? '🟢' : '⚪'} ${changes[0].name}${changes[0].now ? '' : ' (uit)'}`
@@ -307,17 +410,19 @@ const main = async () => {
     let note = '';
     if (score >= 5) note = '🚨 5 of meer signalen tegelijk: lijkt op een echte capitulatie, zoals bij eerdere cyclusbodems.';
     else if (scoreUp && score >= 3) note = '⚠️ 3 of meer signalen aan: stress in de markt, nog geen volle capitulatie.';
-    await send(scoreUp && score >= 5 ? `🚨 Kapitulatiescore ${score}/${known.length}` : title,
-      [head, ...(lowLine ? [lowLine] : []), ...(note ? [note] : []), ...(lines.length ? ['', ...lines] : []), '', 'Alle signalen:', ...overview].join('\n'),
-      score >= 5 ? 5 : ons.length || newLow ? 4 : 3, [newLow ? 'chart_with_downwards_trend' : ons.length ? 'rotating_light' : 'white_circle']);
+    if (tScore >= 5) note = (note ? note + '\n' : '') + '🚨 5 of meer topsignalen tegelijk: lijkt op een cyclustop, zoals bij eerdere toppen.';
+    else if (tUp && tScore >= 3) note = (note ? note + '\n' : '') + '⚠️ 3 of meer topsignalen aan: euforie in de markt, nog geen volle top.';
+    await send(tUp && tScore >= 5 ? `🚨 Euforiescore ${tScore}/${tKnown.length}` : scoreUp && score >= 5 ? `🚨 Kapitulatiescore ${score}/${known.length}` : title,
+      [head, ...(lowLine ? [lowLine] : []), ...(note ? [note] : []), ...(lines.length ? ['', ...lines] : []), '', 'Alle bodemsignalen:', ...overview, '', 'Topsignalen:', ...topLines].join('\n'),
+      score >= 5 || tScore >= 5 ? 5 : ons.length || newLow ? 4 : 3, [newLow ? 'chart_with_downwards_trend' : ons.some(isTop) ? 'red_circle' : ons.length ? 'rotating_light' : 'white_circle']);
   } else {
-    console.log(`Geen veranderingen. ${head}\n${overview.join('\n')}`);
-    summary(`### Geen veranderingen\n\n- ${head}\n` + overview.map((l) => `- ${l}`).join('\n'));
+    console.log(`Geen veranderingen. ${head}\n${overview.join('\n')}\nTopsignalen:\n${topLines.join('\n')}`);
+    summary(`### Geen veranderingen\n\n- ${head}\n` + [...overview, ...topLines].map((l) => `- ${l}`).join('\n'));
   }
 
   if (process.exitCode) return;   // melding niet verstuurd: toestand niet opslaan, dan probeert de volgende run opnieuw
   mkdirSync(dirname(STATE_FILE), { recursive: true });
-  writeFileSync(STATE_FILE, JSON.stringify({ signals: state, score, cycleLow: cycle, t: new Date().toISOString() }, null, 2));
+  writeFileSync(STATE_FILE, JSON.stringify({ signals: state, score, topScore: tScore, cycleLow: cycle, t: new Date().toISOString() }, null, 2));
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { gh('error', e.message || e); process.exit(1); });
